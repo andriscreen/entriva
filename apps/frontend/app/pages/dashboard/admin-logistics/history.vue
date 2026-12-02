@@ -14,6 +14,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 definePageMeta({ layout: 'dashboard' })
+const { language, text } = useAppLanguage()
 
 const historyStatuses = [
   'approved',
@@ -41,10 +42,6 @@ type HistoryQueueRecord = {
 }
 
 const pageSize = 20
-const historyDateFormatter = new Intl.DateTimeFormat('id-ID', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
 const supabase = useSupabaseClient()
 const plantLocation = ref('')
 const historyQueues = ref<HistoryQueueRecord[]>([])
@@ -57,13 +54,13 @@ const isLoading = ref(true)
 const pageError = ref('')
 
 const pageCount = computed(() => Math.max(Math.ceil(totalCount.value / pageSize), 1))
-const statusLabels: Record<HistoryStatus, string> = {
-  approved: 'Disetujui',
-  waiting_in_yard: 'Menunggu di yard',
-  called_to_dock: 'Dipanggil ke dock',
-  unloading: 'Bongkar muatan',
-  completed: 'Selesai',
-  cancelled: 'Dibatalkan',
+const statusLabels: Record<HistoryStatus, [string, string]> = {
+  approved: ['Disetujui', 'Approved'],
+  waiting_in_yard: ['Menunggu di yard', 'Waiting in yard'],
+  called_to_dock: ['Dipanggil ke dock', 'Called to dock'],
+  unloading: ['Bongkar muatan', 'Unloading'],
+  completed: ['Selesai', 'Completed'],
+  cancelled: ['Dibatalkan', 'Cancelled'],
 }
 
 onMounted(() => {
@@ -75,12 +72,17 @@ function getErrorMessage(error: unknown) {
   if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
     return error.message
   }
-  return 'Riwayat kendaraan gagal dimuat.'
+  return text('Riwayat kendaraan gagal dimuat.', 'Vehicle history failed to load.')
 }
 
 function formatHistoryDate(queue: HistoryQueueRecord) {
   const date = new Date(queue.completed_at ?? queue.updated_at)
-  return Number.isNaN(date.getTime()) ? 'Tanggal tidak tersedia' : historyDateFormatter.format(date)
+  return Number.isNaN(date.getTime())
+    ? text('Tanggal tidak tersedia', 'Date unavailable')
+    : new Intl.DateTimeFormat(language.value === 'id' ? 'id-ID' : 'en-US', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(date)
 }
 
 function escapeLikePattern(value: string) {
@@ -101,7 +103,7 @@ async function loadPlantContext() {
   try {
     const { data: authData, error: authError } = await supabase.auth.getUser()
     if (authError) throw authError
-    if (!authData.user) throw new Error('Sesi pengguna tidak ditemukan. Silakan masuk kembali.')
+    if (!authData.user) throw new Error(text('Sesi pengguna tidak ditemukan. Silakan masuk kembali.', 'User session not found. Please sign in again.'))
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
@@ -111,7 +113,7 @@ async function loadPlantContext() {
 
     if (profileError) throw profileError
     if (typeof profile.plant_location !== 'string' || !profile.plant_location.trim()) {
-      throw new Error('Lokasi plant akun tidak ditemukan.')
+      throw new Error(text('Lokasi plant akun tidak ditemukan.', 'Plant location is missing from this account.'))
     }
 
     plantLocation.value = profile.plant_location.trim()
@@ -164,7 +166,7 @@ async function loadHistoryData() {
 
     const { data, count, error } = await historyQuery
     if (error) throw error
-    if (count === null) throw new Error('Jumlah riwayat kendaraan tidak tersedia.')
+    if (count === null) throw new Error(text('Jumlah riwayat kendaraan tidak tersedia.', 'Vehicle history count is unavailable.'))
 
     const lastPage = Math.max(Math.ceil(count / pageSize), 1)
     if (pageNumber.value > lastPage) {
@@ -202,13 +204,13 @@ function changePage(nextPage: number) {
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <p class="text-sm text-muted-foreground">
-          Logistics operations<span v-if="plantLocation"> · {{ plantLocation }}</span>
+          {{ text('Operasional logistik', 'Logistics operations') }}<span v-if="plantLocation"> · {{ plantLocation }}</span>
         </p>
-        <h1 class="text-3xl font-semibold tracking-tight">Driver history</h1>
+        <h1 class="text-3xl font-semibold tracking-tight">{{ text('Riwayat pengemudi', 'Driver history') }}</h1>
       </div>
       <Button variant="outline" :disabled="isLoading" @click="loadHistoryData">
         <RefreshCw class="size-4" :class="isLoading ? 'animate-spin' : ''" />
-        Refresh
+        {{ text('Muat ulang', 'Refresh') }}
       </Button>
     </div>
 
@@ -224,12 +226,12 @@ function changePage(nextPage: number) {
       <CardHeader>
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle class="flex items-center gap-2"><History class="size-5" /> Riwayat kendaraan</CardTitle>
+            <CardTitle class="flex items-center gap-2"><History class="size-5" /> {{ text('Riwayat kendaraan', 'Vehicle history') }}</CardTitle>
             <CardDescription class="mt-1">
-              Antrean yang sudah disetujui hingga selesai atau dibatalkan di {{ plantLocation || 'plant akun' }}.
+              {{ text(`Antrean yang sudah disetujui hingga selesai atau dibatalkan di ${plantLocation || 'plant akun'}.`, `Queues approved through completion or cancellation at ${plantLocation || 'your plant'}.`) }}
             </CardDescription>
           </div>
-          <Badge variant="secondary">{{ totalCount }} catatan</Badge>
+          <Badge variant="secondary">{{ totalCount }} {{ text('catatan', 'records') }}</Badge>
         </div>
       </CardHeader>
       <CardContent class="space-y-4">
@@ -239,55 +241,50 @@ function changePage(nextPage: number) {
             <Input
               v-model="searchInput"
               class="pl-9"
-              aria-label="Cari nomor kendaraan atau vendor"
-              placeholder="Cari nomor kendaraan atau vendor"
+              :aria-label="text('Cari nomor kendaraan atau vendor', 'Search vehicle plate or vendor')"
+              :placeholder="text('Cari nomor kendaraan atau vendor', 'Search vehicle plate or vendor')"
             />
           </div>
           <Select v-model="statusFilter" :disabled="isLoading">
-            <SelectTrigger class="w-48" aria-label="Filter status riwayat">
-              <SelectValue placeholder="Semua status" />
+            <SelectTrigger class="w-48" :aria-label="text('Filter status riwayat', 'Filter history status')">
+              <SelectValue :placeholder="text('Semua status', 'All statuses')" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Semua status</SelectItem>
-              <SelectItem value="approved">Disetujui</SelectItem>
-              <SelectItem value="waiting_in_yard">Menunggu di yard</SelectItem>
-              <SelectItem value="called_to_dock">Dipanggil ke dock</SelectItem>
-              <SelectItem value="unloading">Bongkar muatan</SelectItem>
-              <SelectItem value="completed">Selesai</SelectItem>
-              <SelectItem value="cancelled">Dibatalkan</SelectItem>
+              <SelectItem value="all">{{ text('Semua status', 'All statuses') }}</SelectItem>
+              <SelectItem v-for="status in historyStatuses" :key="status" :value="status">{{ text(...statusLabels[status]) }}</SelectItem>
             </SelectContent>
           </Select>
           <Button type="submit" variant="secondary" :disabled="isLoading">
-            Cari
+            {{ text('Cari', 'Search') }}
           </Button>
         </form>
 
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Nomor antrean</TableHead>
-              <TableHead>Kendaraan / pengemudi</TableHead>
-              <TableHead>Vendor / muatan</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Disetujui oleh</TableHead>
-              <TableHead>Waktu</TableHead>
+              <TableHead>{{ text('Nomor antrean', 'Queue number') }}</TableHead>
+              <TableHead>{{ text('Kendaraan / pengemudi', 'Vehicle / driver') }}</TableHead>
+              <TableHead>{{ text('Vendor / muatan', 'Vendor / cargo') }}</TableHead>
+              <TableHead>{{ text('Status', 'Status') }}</TableHead>
+              <TableHead>{{ text('Disetujui oleh', 'Approved by') }}</TableHead>
+              <TableHead>{{ text('Waktu', 'Time') }}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             <TableRow v-if="isLoading">
               <TableCell colspan="6" class="py-8 text-center text-muted-foreground">
                 <LoaderCircle class="mr-2 inline size-4 animate-spin" />
-                Memuat riwayat...
+                {{ text('Memuat riwayat...', 'Loading history...') }}
               </TableCell>
             </TableRow>
             <TableRow v-else-if="pageError">
               <TableCell colspan="6" class="py-8 text-center text-muted-foreground">
-                Riwayat tidak dapat ditampilkan.
+                {{ text('Riwayat tidak dapat ditampilkan.', 'History could not be displayed.') }}
               </TableCell>
             </TableRow>
             <TableRow v-else-if="historyQueues.length === 0">
               <TableCell colspan="6" class="py-8 text-center text-muted-foreground">
-                Tidak ada catatan riwayat yang cocok.
+                {{ text('Tidak ada catatan riwayat yang cocok.', 'No matching history records found.') }}
               </TableCell>
             </TableRow>
             <TableRow v-for="queue in historyQueues" v-else :key="queue.id">
@@ -297,7 +294,7 @@ function changePage(nextPage: number) {
                 <span class="text-xs text-muted-foreground">{{ queue.driver_name }}</span>
               </TableCell>
               <TableCell>
-                <span class="block">{{ queue.vendor?.name ?? 'Vendor tidak tersedia' }}</span>
+                <span class="block">{{ queue.vendor?.name ?? text('Vendor tidak tersedia', 'Vendor unavailable') }}</span>
                 <span class="text-xs text-muted-foreground">{{ queue.cargo_type }}</span>
               </TableCell>
               <TableCell>
@@ -308,12 +305,12 @@ function changePage(nextPage: number) {
                       ? 'destructive'
                       : 'outline'"
                 >
-                  {{ statusLabels[queue.status] }}
+                  {{ text(...statusLabels[queue.status]) }}
                 </Badge>
               </TableCell>
               <TableCell>
                 <span v-if="queue.approved_by_name || queue.approved_by">
-                  {{ queue.approved_by_name ?? queue.approver?.full_name ?? 'Nama approver tidak tersedia' }}
+                  {{ queue.approved_by_name ?? queue.approver?.full_name ?? text('Nama approver tidak tersedia', 'Approver name unavailable') }}
                 </span>
                 <span v-else class="text-muted-foreground">—</span>
               </TableCell>
@@ -327,8 +324,7 @@ function changePage(nextPage: number) {
           class="flex flex-wrap items-center justify-between gap-3 border-t pt-4"
         >
           <p class="text-sm text-muted-foreground">
-            Menampilkan {{ (pageNumber - 1) * pageSize + 1 }}–{{ Math.min(pageNumber * pageSize, totalCount) }}
-            dari {{ totalCount }} catatan
+            {{ text(`Menampilkan ${(pageNumber - 1) * pageSize + 1}–${Math.min(pageNumber * pageSize, totalCount)} dari ${totalCount} catatan`, `Showing ${(pageNumber - 1) * pageSize + 1}–${Math.min(pageNumber * pageSize, totalCount)} of ${totalCount} records`) }}
           </p>
           <div class="flex gap-2">
             <Button
@@ -337,7 +333,7 @@ function changePage(nextPage: number) {
               :disabled="isLoading || pageNumber <= 1"
               @click="changePage(pageNumber - 1)"
             >
-              Sebelumnya
+              {{ text('Sebelumnya', 'Previous') }}
             </Button>
             <Button
               variant="outline"
@@ -345,7 +341,7 @@ function changePage(nextPage: number) {
               :disabled="isLoading || pageNumber >= pageCount"
               @click="changePage(pageNumber + 1)"
             >
-              Berikutnya
+              {{ text('Berikutnya', 'Next') }}
             </Button>
           </div>
         </div>

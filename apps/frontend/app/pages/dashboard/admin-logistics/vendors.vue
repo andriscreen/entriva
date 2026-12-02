@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 definePageMeta({ layout: 'dashboard' })
+const { text } = useAppLanguage()
 
 type VendorRecord = {
   id: string
@@ -42,7 +43,7 @@ function getErrorMessage(error: unknown) {
     }
   }
   if (error instanceof Error) return error.message
-  return 'Terjadi kesalahan yang tidak diketahui.'
+  return text('Terjadi kesalahan yang tidak diketahui.', 'An unknown error occurred.')
 }
 
 async function loadVendors() {
@@ -52,7 +53,7 @@ async function loadVendors() {
   try {
     const { data: authData, error: authError } = await supabase.auth.getUser()
     if (authError) throw authError
-    if (!authData.user) throw new Error('Sesi pengguna tidak ditemukan. Silakan masuk kembali.')
+    if (!authData.user) throw new Error(text('Sesi pengguna tidak ditemukan. Silakan masuk kembali.', 'User session not found. Please sign in again.'))
 
     const { data, error } = await supabase
       .from('vendors')
@@ -86,7 +87,7 @@ async function createVendor() {
 
     vendors.value = [...vendors.value, response.vendor]
       .sort((first, second) => first.name.localeCompare(second.name))
-    showSuccess(`Vendor ${response.vendor.name} berhasil ditambahkan.`)
+    showSuccess(text(`Vendor ${response.vendor.name} berhasil ditambahkan.`, `Vendor ${response.vendor.name} was added successfully.`))
     vendorName.value = ''
     companyCode.value = ''
     contactPerson.value = ''
@@ -104,12 +105,12 @@ async function createVendor() {
   <div class="space-y-6">
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p class="text-sm text-muted-foreground">Logistics operations</p>
+        <p class="text-sm text-muted-foreground">{{ text('Operasional logistik', 'Logistics operations') }}</p>
         <h1 class="text-3xl font-semibold tracking-tight">Vendor</h1>
       </div>
       <Button variant="outline" :disabled="isLoading || isSubmitting" @click="loadVendors">
         <RefreshCw class="size-4" :class="isLoading ? 'animate-spin' : ''" />
-        Refresh
+        {{ text('Muat ulang', 'Refresh') }}
       </Button>
     </div>
 
@@ -124,25 +125,25 @@ async function createVendor() {
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
       <Card class="h-fit">
         <CardHeader>
-          <CardTitle class="flex items-center gap-2"><Plus class="size-5" /> Tambah vendor</CardTitle>
-          <CardDescription>Data vendor tersimpan di database dan dapat dipilih pada pengajuan logistik.</CardDescription>
+          <CardTitle class="flex items-center gap-2"><Plus class="size-5" /> {{ text('Tambah vendor', 'Add vendor') }}</CardTitle>
+          <CardDescription>{{ text('Data vendor tersimpan di database dan dapat dipilih pada pengajuan logistik.', 'Vendor details are saved to the database and can be selected on logistics requests.') }}</CardDescription>
         </CardHeader>
         <CardContent>
           <form class="space-y-4" @submit.prevent="createVendor">
             <div class="space-y-2">
-              <Label for="vendor-name">Nama perusahaan</Label>
+              <Label for="vendor-name">{{ text('Nama perusahaan', 'Company name') }}</Label>
               <Input id="vendor-name" v-model="vendorName" maxlength="160" required />
             </div>
             <div class="space-y-2">
-              <Label for="vendor-company-code">Kode perusahaan <span class="text-muted-foreground">(opsional)</span></Label>
+              <Label for="vendor-company-code">{{ text('Kode perusahaan', 'Company code') }} <span class="text-muted-foreground">{{ text('(opsional)', '(optional)') }}</span></Label>
               <Input id="vendor-company-code" v-model="companyCode" maxlength="80" />
             </div>
             <div class="space-y-2">
-              <Label for="vendor-contact">Nama kontak <span class="text-muted-foreground">(opsional)</span></Label>
+              <Label for="vendor-contact">{{ text('Nama kontak', 'Contact name') }} <span class="text-muted-foreground">{{ text('(opsional)', '(optional)') }}</span></Label>
               <Input id="vendor-contact" v-model="contactPerson" maxlength="120" />
             </div>
             <div class="space-y-2">
-              <Label for="vendor-phone">Nomor telepon <span class="text-muted-foreground">(opsional)</span></Label>
+              <Label for="vendor-phone">{{ text('Nomor telepon', 'Phone number') }} <span class="text-muted-foreground">{{ text('(opsional)', '(optional)') }}</span></Label>
               <Input id="vendor-phone" v-model="phoneNumber" type="tel" maxlength="40" />
             </div>
             <p v-if="formError" role="alert" class="text-sm text-red-600 dark:text-red-400">
@@ -150,7 +151,7 @@ async function createVendor() {
             </p>
             <Button class="w-full" type="submit" :disabled="isSubmitting || isLoading">
               <LoaderCircle v-if="isSubmitting" class="size-4 animate-spin" />
-              {{ isSubmitting ? 'Menyimpan...' : 'Simpan vendor' }}
+              {{ isSubmitting ? text('Menyimpan...', 'Saving...') : text('Simpan vendor', 'Save vendor') }}
             </Button>
           </form>
         </CardContent>
@@ -158,36 +159,36 @@ async function createVendor() {
 
       <Card>
         <CardHeader>
-          <CardTitle class="flex items-center gap-2"><Building2 class="size-5" /> Vendor terdaftar</CardTitle>
+          <CardTitle class="flex items-center gap-2"><Building2 class="size-5" /> {{ text('Vendor terdaftar', 'Registered vendors') }}</CardTitle>
           <CardDescription>
-            {{ vendors.length }} vendor tersimpan. Kode perusahaan, jika diisi, harus unik.
+            {{ text(`${vendors.length} vendor tersimpan. Kode perusahaan, jika diisi, harus unik.`, `${vendors.length} vendors saved. Company codes must be unique when provided.`) }}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Perusahaan</TableHead>
-                <TableHead>Kode</TableHead>
-                <TableHead>Kontak</TableHead>
-                <TableHead>Telepon</TableHead>
+                <TableHead>{{ text('Perusahaan', 'Company') }}</TableHead>
+                <TableHead>{{ text('Kode', 'Code') }}</TableHead>
+                <TableHead>{{ text('Kontak', 'Contact') }}</TableHead>
+                <TableHead>{{ text('Telepon', 'Phone') }}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               <TableRow v-if="isLoading">
                 <TableCell colspan="4" class="py-8 text-center text-muted-foreground">
                   <LoaderCircle class="mr-2 inline size-4 animate-spin" />
-                  Memuat vendor...
+                  {{ text('Memuat vendor...', 'Loading vendors...') }}
                 </TableCell>
               </TableRow>
               <TableRow v-else-if="pageError">
                 <TableCell colspan="4" class="py-8 text-center text-muted-foreground">
-                  Data vendor tidak dapat ditampilkan.
+                  {{ text('Data vendor tidak dapat ditampilkan.', 'Vendor data could not be displayed.') }}
                 </TableCell>
               </TableRow>
               <TableRow v-else-if="vendors.length === 0">
                 <TableCell colspan="4" class="py-8 text-center text-muted-foreground">
-                  Belum ada vendor yang terdaftar.
+                  {{ text('Belum ada vendor yang terdaftar.', 'No vendors have been registered yet.') }}
                 </TableCell>
               </TableRow>
               <TableRow v-for="vendor in vendors" v-else :key="vendor.id">

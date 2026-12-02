@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 definePageMeta({ layout: 'dashboard' })
+const { language, text } = useAppLanguage()
 
 const {
   notifications,
@@ -15,29 +16,29 @@ const {
 } = useOperatorNotifications()
 
 function formatNotificationTime(value: string | null) {
-  if (!value) return 'Time unavailable'
+  if (!value) return text('Waktu tidak tersedia', 'Time unavailable')
   const date = new Date(value)
   return Number.isNaN(date.getTime())
-    ? 'Time unavailable'
-    : new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+    ? text('Waktu tidak tersedia', 'Time unavailable')
+    : new Intl.DateTimeFormat(language.value === 'id' ? 'id-ID' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 </script>
 
 <template>
   <div class="space-y-6">
     <div>
-      <p class="text-sm text-muted-foreground">Yard Operations</p>
-      <h1 class="text-3xl font-semibold tracking-tight">Notifications</h1>
+      <p class="text-sm text-muted-foreground">{{ text('Operasional Yard', 'Yard Operations') }}</p>
+      <h1 class="text-3xl font-semibold tracking-tight">{{ text('Notifikasi', 'Notifications') }}</h1>
     </div>
 
     <Card>
       <CardHeader class="flex-row items-start justify-between gap-4">
         <div>
-          <CardTitle class="flex items-center gap-2"><Bell class="size-5" /> Vehicle check-ins</CardTitle>
-          <CardDescription class="mt-1">Notifications appear when a vehicle enters the yard queue.</CardDescription>
+          <CardTitle class="flex items-center gap-2"><Bell class="size-5" /> {{ text('Check-in kendaraan', 'Vehicle check-ins') }}</CardTitle>
+          <CardDescription class="mt-1">{{ text('Notifikasi muncul saat kendaraan masuk ke antrean yard.', 'Notifications appear when a vehicle enters the yard queue.') }}</CardDescription>
         </div>
         <div class="flex shrink-0 items-center gap-2">
-          <Badge variant="secondary">{{ unreadCount }} unread</Badge>
+          <Badge variant="secondary">{{ unreadCount }} {{ text('belum dibaca', 'unread') }}</Badge>
           <Button
             variant="outline"
             size="sm"
@@ -45,7 +46,7 @@ function formatNotificationTime(value: string | null) {
             @click="markAllNotificationsAsRead"
           >
             <CheckCheck class="size-4" />
-            Mark all read
+            {{ text('Tandai semua dibaca', 'Mark all read') }}
           </Button>
         </div>
       </CardHeader>
@@ -54,7 +55,7 @@ function formatNotificationTime(value: string | null) {
           {{ notificationError }}
         </p>
         <p v-else-if="notifications.length === 0" class="py-10 text-center text-sm text-muted-foreground">
-          No vehicle check-ins yet. New check-ins will appear here while you are signed in.
+          {{ text('Belum ada check-in kendaraan. Check-in baru akan muncul di sini selama Anda masuk.', 'No vehicle check-ins yet. New check-ins will appear here while you are signed in.') }}
         </p>
         <NuxtLink
           v-for="notification in notifications"
@@ -70,7 +71,7 @@ function formatNotificationTime(value: string | null) {
                 <Bell class="size-4" />
               </span>
               <div>
-                <p class="font-medium">Vehicle checked in: {{ notification.licensePlate }}</p>
+                <p class="font-medium">{{ text('Kendaraan check-in:', 'Vehicle checked in:') }} {{ notification.licensePlate }}</p>
                 <p class="mt-1 text-sm text-muted-foreground">
                   {{ notification.driverName }} · {{ notification.queueNumber }}
                 </p>
@@ -80,7 +81,7 @@ function formatNotificationTime(value: string | null) {
               </div>
             </div>
             <Badge :variant="notification.isRead ? 'outline' : 'secondary'">
-              {{ notification.isRead ? 'Read' : 'New' }}
+              {{ notification.isRead ? text('Dibaca', 'Read') : text('Baru', 'New') }}
             </Badge>
           </div>
         </NuxtLink>

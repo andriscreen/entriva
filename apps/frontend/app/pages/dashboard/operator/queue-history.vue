@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 
 definePageMeta({ layout: 'dashboard' })
+const { language, text } = useAppLanguage()
 
 type CompletedQueueRecord = {
   id: string
@@ -19,10 +20,6 @@ type CompletedQueueRecord = {
 }
 
 const pageSize = 20
-const completedAtFormatter = new Intl.DateTimeFormat('id-ID', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
 const supabase = useSupabaseClient()
 const completedQueues = ref<CompletedQueueRecord[]>([])
 const plantLocation = ref('')
@@ -42,7 +39,7 @@ function getErrorMessage(error: unknown) {
   if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
     return error.message
   }
-  return 'Unable to load queue history.'
+  return text('Tidak dapat memuat riwayat antrean.', 'Unable to load queue history.')
 }
 
 function reportPageError(error: unknown) {
@@ -51,27 +48,35 @@ function reportPageError(error: unknown) {
 }
 
 function formatCompletedAt(value: string | null) {
-  if (!value) return 'Completion time not recorded'
+  if (!value) return text('Waktu selesai tidak tercatat', 'Completion time not recorded')
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? 'Invalid completion time' : completedAtFormatter.format(date)
+  return Number.isNaN(date.getTime())
+    ? text('Waktu selesai tidak valid', 'Invalid completion time')
+    : new Intl.DateTimeFormat(language.value === 'id' ? 'id-ID' : 'en-US', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(date)
 }
 
 function formatUnloadingDuration(startedAt: string | null, completedAt: string | null) {
-  if (!startedAt || !completedAt) return 'Not recorded'
+  if (!startedAt || !completedAt) return text('Tidak tercatat', 'Not recorded')
 
   const durationMs = new Date(completedAt).getTime() - new Date(startedAt).getTime()
-  if (!Number.isFinite(durationMs) || durationMs < 0) return 'Invalid duration'
+  if (!Number.isFinite(durationMs) || durationMs < 0) return text('Durasi tidak valid', 'Invalid duration')
 
   const totalMinutes = Math.floor(durationMs / 60_000)
-  if (totalMinutes === 0) return '<1m'
+  if (totalMinutes === 0) return text('<1 mnt', '<1m')
 
   const days = Math.floor(totalMinutes / 1440)
   const hours = Math.floor((totalMinutes % 1440) / 60)
   const minutes = totalMinutes % 60
 
-  if (days > 0) return `${days}d ${hours}h ${minutes}m`
-  if (hours > 0) return `${hours}h ${minutes}m`
-  return `${minutes}m`
+  const dayUnit = language.value === 'id' ? 'h' : 'd'
+  const hourUnit = language.value === 'id' ? 'j' : 'h'
+  const minuteUnit = language.value === 'id' ? 'mnt' : 'm'
+  if (days > 0) return `${days}${dayUnit} ${hours}${hourUnit} ${minutes}${minuteUnit}`
+  if (hours > 0) return `${hours}${hourUnit} ${minutes}${minuteUnit}`
+  return `${minutes}${minuteUnit}`
 }
 
 async function loadHistoryData() {
@@ -96,7 +101,7 @@ async function loadHistoryData() {
 
     const { data, count, error } = await historyQuery
     if (error) throw error
-    if (count === null) throw new Error('Queue history count is unavailable.')
+    if (count === null) throw new Error(text('Jumlah riwayat antrean tidak tersedia.', 'Queue history count is unavailable.'))
 
     completedQueues.value = data ?? []
     totalCount.value = count
@@ -117,7 +122,7 @@ async function loadPlantContext() {
   try {
     const { data: authData, error: authError } = await supabase.auth.getUser()
     if (authError) throw authError
-    if (!authData.user) throw new Error('Your session could not be verified. Please sign in again.')
+    if (!authData.user) throw new Error(text('Sesi tidak dapat diverifikasi. Silakan masuk kembali.', 'Your session could not be verified. Please sign in again.'))
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
@@ -127,7 +132,7 @@ async function loadPlantContext() {
 
     if (profileError) throw profileError
     if (typeof profile.plant_location !== 'string' || !profile.plant_location.trim()) {
-      throw new Error('Plant location is missing from your profile. Contact an administrator.')
+      throw new Error(text('Lokasi plant tidak tercantum di profil. Hubungi administrator.', 'Plant location is missing from your profile. Contact an administrator.'))
     }
 
     plantLocation.value = profile.plant_location.trim()
@@ -193,12 +198,12 @@ onUnmounted(() => {
   <div class="space-y-6">
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p class="text-sm text-muted-foreground">Yard Operations<span v-if="plantLocation"> · {{ plantLocation }}</span></p>
-        <h1 class="text-3xl font-semibold tracking-tight">Queue History</h1>
+        <p class="text-sm text-muted-foreground">{{ text('Operasional Yard', 'Yard Operations') }}<span v-if="plantLocation"> · {{ plantLocation }}</span></p>
+        <h1 class="text-3xl font-semibold tracking-tight">{{ text('Riwayat Antrean', 'Queue History') }}</h1>
       </div>
       <Button variant="outline" :disabled="isLoading || isRefreshing" @click="refreshData">
         <RefreshCw class="size-4" :class="isRefreshing ? 'animate-spin' : ''" />
-        Refresh
+        {{ text('Muat ulang', 'Refresh') }}
       </Button>
     </div>
 
@@ -210,26 +215,26 @@ onUnmounted(() => {
       <CardHeader>
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle class="flex items-center gap-2"><History class="size-5" /> Completed vehicles</CardTitle>
-            <CardDescription class="mt-1">Completed queue records for {{ plantLocation || 'your plant' }}.</CardDescription>
+            <CardTitle class="flex items-center gap-2"><History class="size-5" /> {{ text('Kendaraan selesai', 'Completed vehicles') }}</CardTitle>
+            <CardDescription class="mt-1">{{ text(`Catatan antrean selesai untuk ${plantLocation || 'plant Anda'}.`, `Completed queue records for ${plantLocation || 'your plant'}.`) }}</CardDescription>
           </div>
-          <Badge variant="secondary">{{ totalCount }} completed</Badge>
+          <Badge variant="secondary">{{ totalCount }} {{ text('selesai', 'completed') }}</Badge>
         </div>
       </CardHeader>
       <CardContent class="space-y-4">
         <form class="flex flex-wrap items-center gap-2" @submit.prevent="applySearch">
           <div class="relative min-w-56 flex-1">
             <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input v-model="searchInput" class="pl-9" aria-label="Search by license plate" placeholder="Search license plate" />
+            <Input v-model="searchInput" class="pl-9" :aria-label="text('Cari berdasarkan nomor polisi', 'Search by license plate')" :placeholder="text('Cari nomor polisi', 'Search license plate')" />
           </div>
           <Button type="submit" variant="secondary" :disabled="isLoading">
-            Search
+            {{ text('Cari', 'Search') }}
           </Button>
         </form>
 
-        <p v-if="isLoading" class="py-10 text-center text-sm text-muted-foreground">Loading queue history…</p>
-        <p v-else-if="pageError" class="py-10 text-center text-sm text-muted-foreground">Queue history is unavailable.</p>
-        <p v-else-if="completedQueues.length === 0" class="py-10 text-center text-sm text-muted-foreground">No completed vehicles match this search.</p>
+        <p v-if="isLoading" class="py-10 text-center text-sm text-muted-foreground">{{ text('Memuat riwayat antrean…', 'Loading queue history…') }}</p>
+        <p v-else-if="pageError" class="py-10 text-center text-sm text-muted-foreground">{{ text('Riwayat antrean tidak tersedia.', 'Queue history is unavailable.') }}</p>
+        <p v-else-if="completedQueues.length === 0" class="py-10 text-center text-sm text-muted-foreground">{{ text('Tidak ada kendaraan selesai yang cocok dengan pencarian ini.', 'No completed vehicles match this search.') }}</p>
 
         <div v-else class="space-y-3">
           <article v-for="queue in completedQueues" :key="queue.id" class="rounded-lg border bg-card p-4">
@@ -238,27 +243,27 @@ onUnmounted(() => {
                 <p class="font-semibold">{{ queue.license_plate }}</p>
                 <p class="text-xs text-muted-foreground">{{ queue.queue_number }}</p>
               </div>
-              <Badge variant="secondary">Completed</Badge>
+              <Badge variant="secondary">{{ text('Selesai', 'Completed') }}</Badge>
             </div>
             <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
               <div>
-                <p class="text-xs text-muted-foreground">Driver</p>
+                <p class="text-xs text-muted-foreground">{{ text('Sopir', 'Driver') }}</p>
                 <p class="mt-1 text-sm font-medium">{{ queue.driver_name }}</p>
               </div>
               <div>
-                <p class="text-xs text-muted-foreground">Vendor</p>
+                <p class="text-xs text-muted-foreground">{{ text('Vendor', 'Vendor') }}</p>
                 <p class="mt-1 text-sm font-medium">{{ queue.vendor?.name ?? '—' }}</p>
               </div>
               <div>
-                <p class="text-xs text-muted-foreground">Cargo</p>
+                <p class="text-xs text-muted-foreground">{{ text('Muatan', 'Cargo') }}</p>
                 <p class="mt-1 text-sm font-medium">{{ queue.cargo_type }}</p>
               </div>
               <div>
-                <p class="text-xs text-muted-foreground">Completed at</p>
+                <p class="text-xs text-muted-foreground">{{ text('Waktu selesai', 'Completed at') }}</p>
                 <p class="mt-1 text-sm font-medium">{{ formatCompletedAt(queue.completed_at) }}</p>
               </div>
               <div>
-                <p class="text-xs text-muted-foreground">Unloading duration</p>
+                <p class="text-xs text-muted-foreground">{{ text('Durasi bongkar', 'Unloading duration') }}</p>
                 <p class="mt-1 text-sm font-medium">
                   {{ formatUnloadingDuration(queue.unloading_started_at, queue.completed_at) }}
                 </p>
@@ -269,14 +274,14 @@ onUnmounted(() => {
 
         <div v-if="totalCount > 0 && !pageError" class="flex flex-wrap items-center justify-between gap-3 pt-4">
           <p class="text-sm text-muted-foreground">
-            Showing {{ (pageNumber - 1) * pageSize + 1 }}–{{ Math.min(pageNumber * pageSize, totalCount) }} of {{ totalCount }} vehicles
+            {{ text(`Menampilkan ${(pageNumber - 1) * pageSize + 1}–${Math.min(pageNumber * pageSize, totalCount)} dari ${totalCount} kendaraan`, `Showing ${(pageNumber - 1) * pageSize + 1}–${Math.min(pageNumber * pageSize, totalCount)} of ${totalCount} vehicles`) }}
           </p>
           <div class="flex gap-2">
             <Button variant="outline" size="sm" :disabled="isLoading || pageNumber <= 1" @click="changePage(pageNumber - 1)">
-              Previous
+              {{ text('Sebelumnya', 'Previous') }}
             </Button>
             <Button variant="outline" size="sm" :disabled="isLoading || pageNumber >= pageCount" @click="changePage(pageNumber + 1)">
-              Next
+              {{ text('Berikutnya', 'Next') }}
             </Button>
           </div>
         </div>

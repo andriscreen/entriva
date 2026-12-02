@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/select'
 
 definePageMeta({ alias: ['/public/logistik'] })
+const { language, text } = useAppLanguage()
 
 type VendorOption = {
   id: string
@@ -61,7 +62,7 @@ const cargoType = computed(() => (
   cargoSelection.value === 'other' ? customCargoType.value.trim() : cargoSelection.value
 ))
 
-watch(submittedQueueNumber, async (queueNumber) => {
+watch([submittedQueueNumber, language], async ([queueNumber]) => {
   isTicketReady.value = false
   qrCodeDataUrl.value = ''
   ticketImageDataUrl.value = ''
@@ -95,8 +96,8 @@ watch(submittedQueueNumber, async (queueNumber) => {
     if (submittedQueueNumber.value !== queueNumber) return
     console.error('Unable to generate branded logistics queue ticket', error)
     ticketError.value = qrCodeDataUrl.value
-      ? 'QR code siap dipindai, tetapi gambar tiket berlogo gagal dibuat.'
-      : 'QR code gagal dibuat. Simpan nomor antrean sebagai alternatif.'
+      ? text('QR code siap dipindai, tetapi gambar tiket berlogo gagal dibuat.', 'The QR code is ready to scan, but the branded ticket image could not be created.')
+      : text('QR code gagal dibuat. Simpan nomor antrean sebagai alternatif.', 'Failed to create the QR code. Save the queue number as an alternative.')
   }
 })
 
@@ -109,7 +110,7 @@ function getErrorMessage(error: unknown) {
     }
   }
   if (error instanceof Error) return error.message
-  return 'Terjadi kesalahan. Silakan coba kembali.'
+  return text('Terjadi kesalahan. Silakan coba kembali.', 'Something went wrong. Please try again.')
 }
 
 function normalizePhone(phone: string) {
@@ -181,13 +182,13 @@ function loadTicketImage(source: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image()
     image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error('Gambar tiket gagal dimuat.'))
+    image.onerror = () => reject(new Error(text('Gambar tiket gagal dimuat.', 'Failed to load the ticket image.')))
     image.src = source
   })
 }
 
 function formatTicketCreatedAt(value: string) {
-  const formattedDate = new Intl.DateTimeFormat('id-ID', {
+  const formattedDate = new Intl.DateTimeFormat(language.value === 'id' ? 'id-ID' : 'en-US', {
     dateStyle: 'long',
     timeStyle: 'short',
     timeZone: 'Asia/Jakarta',
@@ -210,7 +211,7 @@ async function createTicketImage(
   canvas.width = 960
   canvas.height = 1320
   const context = canvas.getContext('2d')
-  if (!context) throw new Error('Canvas 2D tidak tersedia untuk membuat tiket.')
+  if (!context) throw new Error(text('Canvas 2D tidak tersedia untuk membuat tiket.', 'Canvas 2D is unavailable for creating the ticket.'))
 
   context.fillStyle = '#F4F4F5'
   context.fillRect(0, 0, canvas.width, canvas.height)
@@ -255,10 +256,10 @@ async function createTicketImage(
   context.textAlign = 'center'
   context.fillStyle = '#090909'
   context.font = '700 32px Arial, sans-serif'
-  context.fillText('TIKET ANTREAN KENDARAAN', 480, 226)
+  context.fillText(text('TIKET ANTREAN KENDARAAN', 'VEHICLE QUEUE TICKET'), 480, 226)
   context.fillStyle = '#52525B'
   context.font = '22px Arial, sans-serif'
-  context.fillText('Tunjukkan QR code ini saat check-in di gate', 480, 267)
+  context.fillText(text('Tunjukkan QR code ini saat check-in di gate', 'Show this QR code when checking in at the gate'), 480, 267)
 
   context.fillStyle = '#FFFFFF'
   context.fillRect(180, 302, 600, 600)
@@ -273,13 +274,13 @@ async function createTicketImage(
   context.fillText(queueNumber, 480, 950)
   context.fillStyle = '#71717A'
   context.font = '700 16px Arial, sans-serif'
-  context.fillText('PLANT TUJUAN', 480, 1000)
+  context.fillText(text('PLANT TUJUAN', 'DESTINATION PLANT'), 480, 1000)
   context.fillStyle = '#171717'
   context.font = '600 23px Arial, sans-serif'
   context.fillText(destinationPlant.toLocaleUpperCase('id-ID'), 480, 1035)
   context.fillStyle = '#71717A'
   context.font = '700 16px Arial, sans-serif'
-  context.fillText('DIBUAT PADA', 480, 1083)
+  context.fillText(text('DIBUAT PADA', 'CREATED AT'), 480, 1083)
   context.fillStyle = '#171717'
   context.font = '600 21px Arial, sans-serif'
   context.fillText(formatTicketCreatedAt(createdAt), 480, 1118)
@@ -288,10 +289,10 @@ async function createTicketImage(
   context.fillRect(92, 1160, 776, 64)
   context.fillStyle = '#171717'
   context.font = '700 18px Arial, sans-serif'
-  context.fillText('MENUNGGU PERSETUJUAN ADMIN LOGISTIK', 480, 1192)
+  context.fillText(text('MENUNGGU PERSETUJUAN ADMIN LOGISTIK', 'AWAITING LOGISTICS ADMIN APPROVAL'), 480, 1192)
   context.fillStyle = '#71717A'
   context.font = '16px Arial, sans-serif'
-  context.fillText('QR code ini memuat nomor antrean kendaraan Anda.', 480, 1252)
+  context.fillText(text('QR code ini memuat nomor antrean kendaraan Anda.', 'This QR code contains your vehicle queue number.'), 480, 1252)
 
   return canvas.toDataURL('image/png')
 }
@@ -330,27 +331,27 @@ async function submitRequest() {
   const estimatedArrivalIso = getEstimatedArrivalIso(estimatedArrivalAt.value)
 
   if (!plantOptions.includes(plantLocation.value)) {
-    formError.value = 'Pilih plant tujuan terlebih dahulu.'
+    formError.value = text('Pilih plant tujuan terlebih dahulu.', 'Select a destination plant first.')
     return
   }
   if (normalizedName.length < 2 || normalizedName.length > 120) {
-    formError.value = 'Nama supir harus berisi 2–120 karakter.'
+    formError.value = text('Nama supir harus berisi 2–120 karakter.', 'Driver name must be 2–120 characters long.')
     return
   }
   if (!/^628\d{8,11}$/.test(normalizedPhone)) {
-    formError.value = 'Masukkan nomor WhatsApp Indonesia yang valid, misalnya 085711112222.'
+    formError.value = text('Masukkan nomor WhatsApp Indonesia yang valid, misalnya 085711112222.', 'Enter a valid Indonesian WhatsApp number, for example 085711112222.')
     return
   }
   if (!/^[A-Z0-9]+(?: [A-Z0-9]+)*$/.test(normalizedPlate) || normalizedPlate.length > 12) {
-    formError.value = 'Masukkan nomor polisi yang valid, misalnya B 9876 UZX.'
+    formError.value = text('Masukkan nomor polisi yang valid, misalnya B 9876 UZX.', 'Enter a valid license plate, for example B 9876 UZX.')
     return
   }
   if (!estimatedArrivalIso) {
-    formError.value = 'Pilih estimasi kedatangan di plant dengan tanggal dan waktu yang akan datang (WIB).'
+    formError.value = text('Pilih estimasi kedatangan di plant dengan tanggal dan waktu yang akan datang (WIB).', 'Select a future arrival date and time at the plant (WIB).')
     return
   }
   if (!normalizedCargo || normalizedCargo.length > 120) {
-    formError.value = 'Jenis muatan wajib diisi dan maksimal 120 karakter.'
+    formError.value = text('Jenis muatan wajib diisi dan maksimal 120 karakter.', 'Cargo type is required and must be 120 characters or fewer.')
     return
   }
 
@@ -393,6 +394,7 @@ onMounted(() => {
 
 <template>
   <main class="min-h-screen bg-[#f1f2f4] px-4 py-6 sm:px-6 lg:flex lg:items-center lg:py-10">
+    <LanguageSwitch class="fixed right-4 top-4 z-50" />
     <div class="mx-auto w-full max-w-[1180px] overflow-hidden rounded-[28px] border border-white bg-white shadow-2xl shadow-slate-900/10">
       <div class="grid lg:grid-cols-[0.9fr_1.1fr]">
         <aside class="relative isolate flex min-h-[360px] flex-col justify-between overflow-hidden bg-[#171717] px-6 py-7 text-white sm:min-h-[420px] sm:px-9 sm:py-9 lg:min-h-[760px] lg:px-11 lg:py-10">
@@ -402,38 +404,32 @@ onMounted(() => {
             class="absolute inset-0 -z-10 size-full object-cover"
           />
           <div class="absolute inset-0 -z-10 bg-gradient-to-br from-[#171717]/45 via-[#171717]/55 to-[#171717]/90" />
-
-          <div class="inline-flex w-fit items-center gap-2 rounded-full border border-white/20 bg-black/20 px-3 py-1.5 text-xs font-semibold tracking-wide text-white backdrop-blur-sm">
-            <Truck class="size-4 text-amber-300" />
-            LOGISTICS PORTAL
-          </div>
-
           <div class="relative mt-12 max-w-lg sm:mt-16 lg:mt-0">
             <h1 class="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-              Antrean logistik
-              <span class="text-amber-300">lebih terarah.</span>
+              {{ text('Antrean logistik', 'Logistics queueing') }}
+              <span class="text-amber-300">{{ text('lebih terarah.', 'made simpler.') }}</span>
             </h1>
             <p class="mt-4 max-w-md text-sm leading-6 text-slate-100/85 sm:text-base">
-              Kirim informasi kendaraan dan muatan sebelum tiba, agar tim plant dapat menyiapkan proses penerimaan dengan lebih baik.
+              {{ text('Kirim informasi kendaraan dan muatan sebelum tiba, agar tim plant dapat menyiapkan proses penerimaan dengan lebih baik.', 'Share your vehicle and cargo details before arrival so the plant team can prepare for receiving.') }}
             </p>
 
             <div class="mt-8 space-y-4">
               <div class="flex items-center gap-3">
                 <span class="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-xs font-semibold">01</span>
-                <p class="text-sm text-white/90">Pilih plant tujuan</p>
+                <p class="text-sm text-white/90">{{ text('Pilih plant tujuan', 'Choose a destination plant') }}</p>
               </div>
               <div class="flex items-center gap-3">
                 <span class="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-xs font-semibold">02</span>
-                <p class="text-sm text-white/90">Lengkapi detail kendaraan</p>
+                <p class="text-sm text-white/90">{{ text('Lengkapi detail kendaraan', 'Complete vehicle details') }}</p>
               </div>
               <div class="flex items-center gap-3">
                 <span class="flex size-9 shrink-0 items-center justify-center rounded-full border border-amber-300/50 bg-amber-300 text-xs font-bold text-slate-950">03</span>
-                <p class="text-sm font-medium text-white">Tunggu pemeriksaan admin</p>
+                <p class="text-sm font-medium text-white">{{ text('Tunggu pemeriksaan admin', 'Wait for admin review') }}</p>
               </div>
             </div>
           </div>
 
-          <p class="mt-8 text-xs text-white/70">Jatake 1 · Jatake 2 · Jatake 3 · Jatake 6</p>
+          <!-- <p class="mt-8 text-xs text-white/70">Jatake 1 · Jatake 2 · Jatake 3 · Jatake 6</p> -->
         </aside>
 
         <section class="px-5 py-8 sm:px-10 sm:py-10 lg:px-14 lg:py-12">
@@ -445,12 +441,12 @@ onMounted(() => {
                 </span>
                 <span class="text-base font-bold tracking-[0.16em] text-slate-900">ENTRIVA</span>
               </div>
-              <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Pengajuan kendaraan</p>
+              <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{{ text('Pengajuan kendaraan', 'Vehicle request') }}</p>
               <h2 class="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
-                Form antrean logistik
+                {{ text('Form antrean logistik', 'Logistics queue form') }}
               </h2>
               <p class="mt-2 text-sm leading-relaxed text-slate-500">
-                Isi data berikut dengan benar untuk mengajukan antrean.
+                {{ text('Isi data berikut dengan benar untuk mengajukan antrean.', 'Complete the following information to request a queue position.') }}
               </p>
             </header>
 
@@ -465,9 +461,9 @@ onMounted(() => {
                     <CheckCircle2 class="size-5" />
                   </span>
                   <div class="space-y-1">
-                    <CardTitle class="text-xl text-[#090909]">Pengajuan berhasil dikirim</CardTitle>
+                    <CardTitle class="text-xl text-[#090909]">{{ text('Pengajuan berhasil dikirim', 'Request submitted successfully') }}</CardTitle>
                     <CardDescription class="text-sm leading-relaxed text-slate-600">
-                      Tunjukkan QR code ini di gate untuk check-in.
+                      {{ text('Tunjukkan QR code ini di gate untuk check-in.', 'Show this QR code at the gate to check in.') }}
                     </CardDescription>
                   </div>
                 </div>
@@ -479,14 +475,14 @@ onMounted(() => {
                       v-if="ticketImageDataUrl"
                       :src="ticketImageDataUrl"
                       role="img"
-                      aria-label="Tiket QR code Entriva"
+                      :aria-label="text('Tiket QR code Entriva', 'Entriva QR ticket')"
                       class="h-auto w-full"
                     />
                     <img
                       v-else-if="qrCodeDataUrl"
                       :src="qrCodeDataUrl"
                       role="img"
-                      aria-label="QR code nomor antrean"
+                      :aria-label="text('QR code nomor antrean', 'Queue number QR code')"
                       class="m-4 size-56 max-w-full object-contain sm:size-60"
                     />
                     <LoaderCircle v-else-if="!ticketError" class="size-5 animate-spin text-[#171717]" />
@@ -505,7 +501,7 @@ onMounted(() => {
                 <div class="flex items-start gap-2 rounded-lg border border-[#171717]/10 px-3 py-2.5">
                   <CheckCircle2 class="mt-0.5 size-4 shrink-0 text-[#171717]" />
                   <p class="text-xs leading-relaxed text-slate-600">
-                    Pengajuan menunggu persetujuan admin logistik. QR code dapat diunduh atau ditunjukkan dari layar ponsel.
+                    {{ text('Pengajuan menunggu persetujuan admin logistik. QR code dapat diunduh atau ditunjukkan dari layar ponsel.', 'Your request is awaiting logistics admin approval. Download the QR code or show it on your phone.') }}
                   </p>
                 </div>
                 <div class="grid gap-2 sm:grid-cols-2">
@@ -516,7 +512,7 @@ onMounted(() => {
                     @click="downloadQRCode"
                   >
                     <Download class="size-4" />
-                    Unduh QR code
+                    {{ text('Unduh QR code', 'Download QR code') }}
                   </Button>
                   <Button
                     type="button"
@@ -524,7 +520,7 @@ onMounted(() => {
                     class="h-11 border-[#171717]/20 text-[#171717] hover:bg-[#FDE68A]/40"
                     @click="resetForm"
                   >
-                    Buat pengajuan baru
+                    {{ text('Buat pengajuan baru', 'Create another request') }}
                     <ArrowRight class="size-4" />
                   </Button>
                 </div>
@@ -534,7 +530,7 @@ onMounted(() => {
             <form v-else class="space-y-5" @submit.prevent="submitRequest">
               <div class="space-y-2">
                 <Label for="plant-location" class="text-sm font-medium text-slate-700">
-                  Plant tujuan <span class="text-amber-600">*</span>
+                  {{ text('Plant tujuan', 'Destination plant') }} <span class="text-amber-600">*</span>
                 </Label>
                 <div class="relative">
                   <Building2 class="pointer-events-none absolute left-3.5 top-1/2 z-10 size-4 -translate-y-1/2 text-slate-400" />
@@ -542,9 +538,9 @@ onMounted(() => {
                     <SelectTrigger
                       id="plant-location"
                       class="h-12 w-full rounded-xl border-slate-200 bg-slate-50 pl-10 text-slate-900 focus:ring-amber-400/30 data-[placeholder]:text-slate-400"
-                      aria-label="Pilih plant tujuan"
+                      :aria-label="text('Pilih plant tujuan', 'Choose a destination plant')"
                     >
-                      <SelectValue placeholder="Pilih plant" />
+                      <SelectValue :placeholder="text('Pilih plant', 'Choose a plant')" />
                     </SelectTrigger>
                     <SelectContent class="border-slate-200 bg-white text-slate-900">
                       <SelectItem v-for="plant in plantOptions" :key="plant" :value="plant">
@@ -557,7 +553,7 @@ onMounted(() => {
 
               <div class="space-y-2">
                 <Label for="vendor" class="text-sm font-medium text-slate-700">
-                  Perusahaan / vendor <span class="text-xs font-normal text-slate-400">(opsional)</span>
+                  {{ text('Perusahaan / vendor', 'Company / vendor') }} <span class="text-xs font-normal text-slate-400">{{ text('(opsional)', '(optional)') }}</span>
                 </Label>
                 <div class="relative">
                   <Warehouse class="pointer-events-none absolute left-3.5 top-1/2 z-10 size-4 -translate-y-1/2 text-slate-400" />
@@ -565,30 +561,30 @@ onMounted(() => {
                     <SelectTrigger
                       id="vendor"
                       class="h-12 w-full rounded-xl border-slate-200 bg-slate-50 pl-10 text-slate-900 focus:ring-amber-400/30 data-[placeholder]:text-slate-400"
-                      aria-label="Pilih perusahaan atau vendor"
+                      :aria-label="text('Pilih perusahaan atau vendor', 'Choose a company or vendor')"
                     >
-                      <SelectValue placeholder="Pilih vendor atau lewati" />
+                      <SelectValue :placeholder="text('Pilih vendor atau lewati', 'Choose a vendor or skip')" />
                     </SelectTrigger>
                     <SelectContent class="border-slate-200 bg-white text-slate-900">
-                      <SelectItem :value="generalVendorValue">Vendor umum / lainnya</SelectItem>
+                      <SelectItem :value="generalVendorValue">{{ text('Vendor umum / lainnya', 'General / other vendor') }}</SelectItem>
                       <SelectItem v-for="vendor in vendors" :key="vendor.id" :value="vendor.id">
                         {{ vendor.name }}
                       </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-                <p v-if="isLoadingVendors" class="text-xs text-slate-500">Memuat daftar vendor…</p>
+                <p v-if="isLoadingVendors" class="text-xs text-slate-500">{{ text('Memuat daftar vendor…', 'Loading vendor list…') }}</p>
                 <p v-else-if="vendorError" role="status" class="text-xs text-amber-700">
-                  Daftar vendor tidak tersedia. Pilih vendor umum atau lanjutkan tanpa vendor.
+                  {{ text('Daftar vendor tidak tersedia. Pilih vendor umum atau lanjutkan tanpa vendor.', 'The vendor list is unavailable. Choose a general vendor or continue without one.') }}
                 </p>
                 <p v-else class="text-xs text-slate-500">
-                  Pilih vendor terdaftar atau vendor umum jika belum terdaftar.
+                  {{ text('Pilih vendor terdaftar atau vendor umum jika belum terdaftar.', 'Choose a registered vendor, or select general vendor if they are not listed.') }}
                 </p>
               </div>
 
               <div class="space-y-2">
                 <Label for="driver-name" class="text-sm font-medium text-slate-700">
-                  Nama lengkap supir <span class="text-amber-600">*</span>
+                  {{ text('Nama lengkap supir', 'Driver full name') }} <span class="text-amber-600">*</span>
                 </Label>
                 <div class="relative">
                   <UserRound class="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -597,7 +593,7 @@ onMounted(() => {
                     v-model="driverName"
                     autocomplete="name"
                     maxlength="120"
-                    placeholder="Contoh: Slamet Widodo"
+                    :placeholder="text('Contoh: Andri Irawan', 'Example: Andri Irawan')"
                     required
                     class="h-12 rounded-xl border-slate-200 bg-slate-50 pl-10 text-slate-900 placeholder:text-slate-400 focus-visible:border-amber-400 focus-visible:ring-amber-400/30"
                   />
@@ -606,7 +602,7 @@ onMounted(() => {
 
               <div class="space-y-2">
                 <Label for="driver-phone" class="text-sm font-medium text-slate-700">
-                  Nomor WhatsApp aktif <span class="text-amber-600">*</span>
+                  {{ text('Nomor WhatsApp aktif', 'Active WhatsApp number') }} <span class="text-amber-600">*</span>
                 </Label>
                 <div class="relative">
                   <Phone class="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -622,12 +618,12 @@ onMounted(() => {
                     class="h-12 rounded-xl border-slate-200 bg-slate-50 pl-10 text-slate-900 placeholder:text-slate-400 focus-visible:border-amber-400 focus-visible:ring-amber-400/30"
                   />
                 </div>
-                <p class="text-xs text-slate-500">Nomor akan disimpan dengan awalan 62.</p>
+                <p class="text-xs text-slate-500">{{ text('Nomor akan disimpan dengan awalan 62.', 'The number will be saved with the 62 country code.') }}</p>
               </div>
 
               <div class="space-y-2">
                 <Label for="license-plate" class="text-sm font-medium text-slate-700">
-                  Nomor polisi <span class="text-amber-600">*</span>
+                  {{ text('Nomor polisi', 'License plate') }} <span class="text-amber-600">*</span>
                 </Label>
                 <div class="relative">
                   <Truck class="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -642,12 +638,12 @@ onMounted(() => {
                     @update:model-value="updateLicensePlate"
                   />
                 </div>
-                <p class="text-xs text-slate-500">Otomatis menjadi huruf kapital.</p>
+                <p class="text-xs text-slate-500">{{ text('Otomatis menjadi huruf kapital.', 'Automatically converted to uppercase.') }}</p>
               </div>
 
               <div class="space-y-2">
                 <Label for="estimated-arrival" class="text-sm font-medium text-slate-700">
-                  Estimasi kedatangan ke plant (WIB) <span class="text-amber-600">*</span>
+                  {{ text('Estimasi kedatangan ke plant (WIB)', 'Estimated arrival at plant (WIB)') }} <span class="text-amber-600">*</span>
                 </Label>
                 <Input
                   id="estimated-arrival"
@@ -658,13 +654,13 @@ onMounted(() => {
                   class="h-12 rounded-xl border-slate-200 bg-slate-50 text-slate-900 focus-visible:border-amber-400 focus-visible:ring-amber-400/30"
                 />
                 <p class="text-xs text-slate-500">
-                  Isi perkiraan waktu tiba di plant tujuan, bukan waktu mengisi formulir.
+                  {{ text('Isi perkiraan waktu tiba di plant tujuan, bukan waktu mengisi formulir.', 'Enter the estimated arrival time at the destination plant, not the time you are filling out this form.') }}
                 </p>
               </div>
 
               <div class="space-y-2">
                 <Label for="cargo-type" class="text-sm font-medium text-slate-700">
-                  Jenis muatan / barang <span class="text-amber-600">*</span>
+                  {{ text('Jenis muatan / barang', 'Cargo / goods type') }} <span class="text-amber-600">*</span>
                 </Label>
                 <div class="relative">
                   <Package class="pointer-events-none absolute left-3.5 top-1/2 z-10 size-4 -translate-y-1/2 text-slate-400" />
@@ -672,15 +668,15 @@ onMounted(() => {
                     <SelectTrigger
                       id="cargo-type"
                       class="h-12 w-full rounded-xl border-slate-200 bg-slate-50 pl-10 text-slate-900 focus:ring-amber-400/30 data-[placeholder]:text-slate-400"
-                      aria-label="Pilih jenis muatan"
+                      :aria-label="text('Pilih jenis muatan', 'Choose cargo type')"
                     >
-                      <SelectValue placeholder="Pilih jenis muatan" />
+                      <SelectValue :placeholder="text('Pilih jenis muatan', 'Choose cargo type')" />
                     </SelectTrigger>
                     <SelectContent class="border-slate-200 bg-white text-slate-900">
                       <SelectItem v-for="cargo in cargoOptions" :key="cargo" :value="cargo">
-                        {{ cargo }}
+                        {{ text(cargo, cargo === 'Bahan Baku Kemasan' ? 'Packaging Raw Materials' : cargo === 'Karton Box' ? 'Cardboard Boxes' : 'Finished Goods') }}
                       </SelectItem>
-                      <SelectItem value="other">Lainnya</SelectItem>
+                      <SelectItem value="other">{{ text('Lainnya', 'Other') }}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -688,8 +684,8 @@ onMounted(() => {
                   v-if="cargoSelection === 'other'"
                   v-model="customCargoType"
                   maxlength="120"
-                  aria-label="Masukkan jenis muatan lainnya"
-                  placeholder="Tuliskan jenis muatan"
+                  :aria-label="text('Masukkan jenis muatan lainnya', 'Enter another cargo type')"
+                  :placeholder="text('Tuliskan jenis muatan', 'Enter cargo type')"
                   required
                   class="mt-2 h-12 rounded-xl border-slate-200 bg-slate-50 text-slate-900 placeholder:text-slate-400 focus-visible:border-amber-400 focus-visible:ring-amber-400/30"
                 />
@@ -706,7 +702,7 @@ onMounted(() => {
               <div class="space-y-4 border-t border-slate-100 pt-5">
                 <p class="flex items-start gap-2 text-xs leading-relaxed text-slate-500">
                   <CheckCircle2 class="mt-0.5 size-4 shrink-0 text-emerald-600" />
-                  Pengajuan baru berstatus menunggu persetujuan admin logistik.
+                  {{ text('Pengajuan baru berstatus menunggu persetujuan admin logistik.', 'New requests are pending logistics admin approval.') }}
                 </p>
                 <Button
                   type="submit"
@@ -715,10 +711,10 @@ onMounted(() => {
                 >
                   <LoaderCircle v-if="isSubmitting" class="size-4 animate-spin" />
                   <template v-else>
-                    Kirim pengajuan
+                    {{ text('Kirim pengajuan', 'Submit request') }}
                     <ArrowRight class="size-4" />
                   </template>
-                  <span v-if="isSubmitting">Mengirim…</span>
+                  <span v-if="isSubmitting">{{ text('Mengirim…', 'Submitting…') }}</span>
                 </Button>
               </div>
             </form>

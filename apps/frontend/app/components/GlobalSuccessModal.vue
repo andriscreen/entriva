@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog'
 
 const { message, closeSuccess } = useSuccessModal()
+const { text } = useAppLanguage()
 const isOpen = computed(() => Boolean(message.value))
 
 function handleOpenChange(open: boolean) {
@@ -26,12 +27,12 @@ function handleOpenChange(open: boolean) {
         <div class="flex size-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
           <CircleCheck class="size-8" aria-hidden="true" />
         </div>
-        <DialogTitle class="text-xl">Berhasil</DialogTitle>
+        <DialogTitle class="text-xl">{{ text('Berhasil', 'Success') }}</DialogTitle>
         <DialogDescription>{{ message }}</DialogDescription>
       </DialogHeader>
       <DialogFooter class="sm:justify-center">
         <DialogClose as-child>
-          <Button class="min-w-28">Tutup</Button>
+          <Button class="min-w-28">{{ text('Tutup', 'Close') }}</Button>
         </DialogClose>
       </DialogFooter>
     </DialogContent>

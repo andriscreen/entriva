@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 definePageMeta({ layout: 'dashboard' })
+const { text } = useAppLanguage()
 
 type OperatorRecord = {
   id: string
@@ -63,7 +64,7 @@ function getErrorMessage(error: unknown) {
     }
   }
   if (error instanceof Error) return error.message
-  return 'Terjadi kesalahan yang tidak diketahui.'
+  return text('Terjadi kesalahan yang tidak diketahui.', 'An unknown error occurred.')
 }
 
 async function loadOperators() {
@@ -101,7 +102,7 @@ async function createOperator() {
 
     operators.value = [...operators.value, { ...response.operator, is_active: true }]
       .sort((first, second) => first.full_name.localeCompare(second.full_name))
-    showSuccess(`Akun operator ${response.operator.full_name} berhasil dibuat.`)
+    showSuccess(text(`Akun operator ${response.operator.full_name} berhasil dibuat.`, `Operator account ${response.operator.full_name} was created successfully.`))
     fullName.value = ''
     email.value = ''
     phoneNumber.value = ''
@@ -138,11 +139,11 @@ async function resetOperatorPassword() {
   const operator = selectedOperator.value
   if (!operator) return
   if (newOperatorPassword.value.length < 8 || newOperatorPassword.value.length > 128) {
-    actionError.value = 'Kata sandi harus terdiri dari 8–128 karakter.'
+    actionError.value = text('Kata sandi harus terdiri dari 8–128 karakter.', 'Password must be 8–128 characters long.')
     return
   }
   if (newOperatorPassword.value !== confirmOperatorPassword.value) {
-    actionError.value = 'Konfirmasi kata sandi tidak cocok.'
+    actionError.value = text('Konfirmasi kata sandi tidak cocok.', 'Password confirmation does not match.')
     return
   }
 
@@ -155,7 +156,7 @@ async function resetOperatorPassword() {
     })
     newOperatorPassword.value = ''
     confirmOperatorPassword.value = ''
-    showSuccess(`Kata sandi akun ${operator.full_name} berhasil direset.`)
+    showSuccess(text(`Kata sandi akun ${operator.full_name} berhasil direset.`, `Password for ${operator.full_name}'s account was reset successfully.`))
   } catch (error) {
     console.error('Unable to reset logistics operator password', error)
     actionError.value = getErrorMessage(error)
@@ -183,7 +184,10 @@ async function toggleOperatorStatus() {
       existing.id === operator.id ? { ...existing, is_active: response.is_active } : existing
     ))
     selectedOperator.value = { ...operator, is_active: response.is_active }
-    showSuccess(`Akun ${operator.full_name} berhasil ${response.is_active ? 'diaktifkan' : 'dinonaktifkan'}.`)
+    showSuccess(text(
+      `Akun ${operator.full_name} berhasil ${response.is_active ? 'diaktifkan' : 'dinonaktifkan'}.`,
+      `${operator.full_name}'s account was ${response.is_active ? 'activated' : 'deactivated'} successfully.`,
+    ))
   } catch (error) {
     console.error('Unable to update logistics operator status', error)
     actionError.value = getErrorMessage(error)
@@ -206,7 +210,7 @@ async function deleteOperator() {
     selectedOperator.value = null
     isDeleteConfirmationOpen.value = false
     isDetailDialogOpen.value = false
-    showSuccess(`Akun ${operator.full_name} berhasil dihapus.`)
+    showSuccess(text(`Akun ${operator.full_name} berhasil dihapus.`, `Account ${operator.full_name} was deleted successfully.`))
   } catch (error) {
     console.error('Unable to delete logistics operator', error)
     actionError.value = getErrorMessage(error)
@@ -221,13 +225,13 @@ async function deleteOperator() {
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <p class="text-sm text-muted-foreground">
-          Logistics operations<span v-if="plantLocation"> · {{ plantLocation }}</span>
+          {{ text('Operasional logistik', 'Logistics operations') }}<span v-if="plantLocation"> · {{ plantLocation }}</span>
         </p>
-        <h1 class="text-3xl font-semibold tracking-tight">Akun operator</h1>
+        <h1 class="text-3xl font-semibold tracking-tight">{{ text('Akun operator', 'Operator accounts') }}</h1>
       </div>
       <Button variant="outline" :disabled="isLoading || isSubmitting" @click="loadOperators">
         <RefreshCw class="size-4" :class="isLoading ? 'animate-spin' : ''" />
-        Refresh
+        {{ text('Muat ulang', 'Refresh') }}
       </Button>
     </div>
 
@@ -242,15 +246,15 @@ async function deleteOperator() {
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
       <Card class="h-fit">
         <CardHeader>
-          <CardTitle class="flex items-center gap-2"><UserRoundPlus class="size-5" /> Tambah akun operator</CardTitle>
+          <CardTitle class="flex items-center gap-2"><UserRoundPlus class="size-5" /> {{ text('Tambah akun operator', 'Add operator account') }}</CardTitle>
           <CardDescription>
-            Akun dibuat khusus untuk role Operator Yard dan plant {{ plantLocation || 'akun ini' }}.
+            {{ text(`Akun dibuat khusus untuk peran Operator Yard dan plant ${plantLocation || 'akun ini'}.`, `This account is for the Yard Operator role at ${plantLocation || 'this plant'}.`) }}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form class="space-y-4" @submit.prevent="createOperator">
             <div class="space-y-2">
-              <Label for="operator-name">Nama lengkap</Label>
+              <Label for="operator-name">{{ text('Nama lengkap', 'Full name') }}</Label>
               <Input id="operator-name" v-model="fullName" maxlength="120" autocomplete="name" required />
             </div>
             <div class="space-y-2">
@@ -258,11 +262,11 @@ async function deleteOperator() {
               <Input id="operator-email" v-model="email" type="email" autocomplete="email" required />
             </div>
             <div class="space-y-2">
-              <Label for="operator-phone">Nomor telepon</Label>
+              <Label for="operator-phone">{{ text('Nomor telepon', 'Phone number') }}</Label>
               <Input id="operator-phone" v-model="phoneNumber" type="tel" maxlength="40" autocomplete="tel" />
             </div>
             <div class="space-y-2">
-              <Label for="operator-password">Kata sandi awal</Label>
+              <Label for="operator-password">{{ text('Kata sandi awal', 'Initial password') }}</Label>
               <Input
                 id="operator-password"
                 v-model="password"
@@ -272,14 +276,14 @@ async function deleteOperator() {
                 autocomplete="new-password"
                 required
               />
-              <p class="text-xs text-muted-foreground">Minimal 8 karakter. Sampaikan kata sandi ini secara aman kepada operator.</p>
+              <p class="text-xs text-muted-foreground">{{ text('Minimal 8 karakter. Sampaikan kata sandi ini secara aman kepada operator.', 'At least 8 characters. Share this password securely with the operator.') }}</p>
             </div>
             <p v-if="formError" role="alert" class="text-sm text-red-600 dark:text-red-400">
               {{ formError }}
             </p>
             <Button class="w-full" type="submit" :disabled="isSubmitting || isLoading || !plantLocation">
               <LoaderCircle v-if="isSubmitting" class="size-4 animate-spin" />
-              {{ isSubmitting ? 'Membuat akun...' : 'Buat akun operator' }}
+              {{ isSubmitting ? text('Membuat akun...', 'Creating account...') : text('Buat akun operator', 'Create operator account') }}
             </Button>
           </form>
         </CardContent>
@@ -287,36 +291,36 @@ async function deleteOperator() {
 
       <Card>
         <CardHeader>
-          <CardTitle class="flex items-center gap-2"><Users class="size-5" /> Operator terdaftar</CardTitle>
-          <CardDescription>Daftar operator yang ditugaskan ke plant {{ plantLocation || 'akun ini' }}.</CardDescription>
+          <CardTitle class="flex items-center gap-2"><Users class="size-5" /> {{ text('Operator terdaftar', 'Registered operators') }}</CardTitle>
+          <CardDescription>{{ text(`Daftar operator yang ditugaskan ke plant ${plantLocation || 'akun ini'}.`, `Operators assigned to ${plantLocation || 'this plant'}.`) }}</CardDescription>
         </CardHeader>
         <CardContent>
           <div class="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Nama</TableHead>
+                  <TableHead>{{ text('Nama', 'Name') }}</TableHead>
                   <TableHead>Email</TableHead>
-                  <TableHead>Telepon</TableHead>
-                  <TableHead>Status akun</TableHead>
-                  <TableHead class="text-right">Aksi</TableHead>
+                  <TableHead>{{ text('Telepon', 'Phone') }}</TableHead>
+                  <TableHead>{{ text('Status akun', 'Account status') }}</TableHead>
+                  <TableHead class="text-right">{{ text('Aksi', 'Actions') }}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 <TableRow v-if="isLoading">
                   <TableCell colspan="5" class="py-8 text-center text-muted-foreground">
                     <LoaderCircle class="mr-2 inline size-4 animate-spin" />
-                    Memuat operator...
+                    {{ text('Memuat operator...', 'Loading operators...') }}
                   </TableCell>
                 </TableRow>
                 <TableRow v-else-if="pageError">
                   <TableCell colspan="5" class="py-8 text-center text-muted-foreground">
-                    Data operator tidak dapat ditampilkan.
+                    {{ text('Data operator tidak dapat ditampilkan.', 'Operator data could not be displayed.') }}
                   </TableCell>
                 </TableRow>
                 <TableRow v-else-if="operators.length === 0">
                   <TableCell colspan="5" class="py-8 text-center text-muted-foreground">
-                    Belum ada operator untuk plant ini.
+                    {{ text('Belum ada operator untuk plant ini.', 'There are no operators at this plant yet.') }}
                   </TableCell>
                 </TableRow>
                 <TableRow v-for="operator in operators" v-else :key="operator.id">
@@ -325,7 +329,7 @@ async function deleteOperator() {
                   <TableCell>{{ operator.phone_number || '—' }}</TableCell>
                   <TableCell>
                     <Badge :variant="operator.is_active ? 'secondary' : 'outline'">
-                      {{ operator.is_active ? 'Aktif' : 'Nonaktif' }}
+                      {{ operator.is_active ? text('Aktif', 'Active') : text('Nonaktif', 'Inactive') }}
                     </Badge>
                   </TableCell>
                   <TableCell class="text-right">
@@ -335,7 +339,7 @@ async function deleteOperator() {
                       :disabled="isOperatorActionBusy"
                       @click="openOperatorDetails(operator)"
                     >
-                      Detail
+                      {{ text('Detail', 'Details') }}
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -349,9 +353,9 @@ async function deleteOperator() {
     <Dialog :open="isDetailDialogOpen" @update:open="handleDetailsDialogOpenChange">
       <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Detail akun operator</DialogTitle>
+          <DialogTitle>{{ text('Detail akun operator', 'Operator account details') }}</DialogTitle>
           <DialogDescription>
-            Atur akses dan kata sandi {{ selectedOperator?.full_name || 'operator' }}.
+            {{ text(`Atur akses dan kata sandi ${selectedOperator?.full_name || 'operator'}.`, `Manage access and password for ${selectedOperator?.full_name || 'the operator'}.`) }}
           </DialogDescription>
         </DialogHeader>
 
@@ -362,11 +366,11 @@ async function deleteOperator() {
                 <p class="font-semibold">{{ selectedOperator.full_name }}</p>
                 <p class="truncate text-sm text-muted-foreground">{{ selectedOperator.email }}</p>
                 <p class="mt-1 text-xs text-muted-foreground">
-                  {{ selectedOperator.phone_number || 'Telepon belum diisi' }} · {{ selectedOperator.plant_location }}
+                  {{ selectedOperator.phone_number || text('Telepon belum diisi', 'Phone not provided') }} · {{ selectedOperator.plant_location }}
                 </p>
               </div>
               <Badge :variant="selectedOperator.is_active ? 'secondary' : 'outline'">
-                {{ selectedOperator.is_active ? 'Aktif' : 'Nonaktif' }}
+                {{ selectedOperator.is_active ? text('Aktif', 'Active') : text('Nonaktif', 'Inactive') }}
               </Badge>
             </div>
           </div>
@@ -378,11 +382,11 @@ async function deleteOperator() {
           <section class="space-y-3 rounded-xl border p-4">
             <div class="flex items-center gap-2">
               <KeyRound class="size-4 text-muted-foreground" />
-              <h3 class="font-medium">Reset kata sandi</h3>
+              <h3 class="font-medium">{{ text('Atur ulang kata sandi', 'Reset password') }}</h3>
             </div>
             <form class="space-y-3" @submit.prevent="resetOperatorPassword">
               <div class="space-y-2">
-                <Label for="operator-new-password">Kata sandi baru</Label>
+                <Label for="operator-new-password">{{ text('Kata sandi baru', 'New password') }}</Label>
                 <Input
                   id="operator-new-password"
                   v-model="newOperatorPassword"
@@ -394,7 +398,7 @@ async function deleteOperator() {
                 />
               </div>
               <div class="space-y-2">
-                <Label for="operator-confirm-password">Konfirmasi kata sandi</Label>
+                <Label for="operator-confirm-password">{{ text('Konfirmasi kata sandi', 'Confirm password') }}</Label>
                 <Input
                   id="operator-confirm-password"
                   v-model="confirmOperatorPassword"
@@ -411,7 +415,7 @@ async function deleteOperator() {
                 :disabled="isOperatorActionBusy || newOperatorPassword.length < 8 || newOperatorPassword !== confirmOperatorPassword"
               >
                 <LoaderCircle v-if="pendingAction === 'reset-password'" class="size-4 animate-spin" />
-                {{ pendingAction === 'reset-password' ? 'Mereset...' : 'Reset kata sandi' }}
+                {{ pendingAction === 'reset-password' ? text('Mereset...', 'Resetting...') : text('Atur ulang kata sandi', 'Reset password') }}
               </Button>
             </form>
           </section>
@@ -420,9 +424,9 @@ async function deleteOperator() {
             <div class="flex items-center gap-2">
               <ShieldOff class="size-4 text-muted-foreground" />
               <div>
-                <h3 class="font-medium">Status akun</h3>
+                <h3 class="font-medium">{{ text('Status akun', 'Account status') }}</h3>
                 <p class="text-xs text-muted-foreground">
-                  {{ selectedOperator.is_active ? 'Operator dapat masuk ke aplikasi.' : 'Operator tidak dapat masuk ke aplikasi.' }}
+                  {{ selectedOperator.is_active ? text('Operator dapat masuk ke aplikasi.', 'The operator can sign in to the application.') : text('Operator tidak dapat masuk ke aplikasi.', 'The operator cannot sign in to the application.') }}
                 </p>
               </div>
             </div>
@@ -433,20 +437,20 @@ async function deleteOperator() {
             >
               <LoaderCircle v-if="pendingAction === 'status'" class="size-4 animate-spin" />
               {{ pendingAction === 'status'
-                ? 'Memproses...'
+                ? text('Memproses...', 'Processing...')
                 : selectedOperator.is_active
-                  ? 'Nonaktifkan akun'
-                  : 'Aktifkan akun' }}
+                  ? text('Nonaktifkan akun', 'Deactivate account')
+                  : text('Aktifkan akun', 'Activate account') }}
             </Button>
           </section>
 
           <section class="space-y-3 rounded-xl border border-destructive/30 p-4">
             <div class="flex items-center gap-2">
               <Trash2 class="size-4 text-destructive" />
-              <h3 class="font-medium">Hapus akun</h3>
+              <h3 class="font-medium">{{ text('Hapus akun', 'Delete account') }}</h3>
             </div>
             <p class="text-sm text-muted-foreground">
-              Akun akan dihapus permanen. Riwayat persetujuan tetap menyimpan nama approver.
+              {{ text('Akun akan dihapus permanen. Riwayat persetujuan tetap menyimpan nama approver.', 'The account will be permanently deleted. Approval history will retain the approver name.') }}
             </p>
             <Button
               v-if="!isDeleteConfirmationOpen"
@@ -454,17 +458,17 @@ async function deleteOperator() {
               :disabled="isOperatorActionBusy"
               @click="isDeleteConfirmationOpen = true"
             >
-              Hapus akun operator
+              {{ text('Hapus akun operator', 'Delete operator account') }}
             </Button>
             <div v-else class="space-y-3">
               <p class="text-sm">
-                Ketik email <span class="font-semibold">{{ selectedOperator.email }}</span> untuk mengonfirmasi.
+                {{ text('Ketik email', 'Type the email') }} <span class="font-semibold">{{ selectedOperator.email }}</span> {{ text('untuk mengonfirmasi.', 'to confirm.') }}
               </p>
               <Input
                 v-model="deleteConfirmationEmail"
                 :disabled="isOperatorActionBusy"
                 autocomplete="off"
-                aria-label="Konfirmasi email untuk menghapus akun"
+                :aria-label="text('Konfirmasi email untuk menghapus akun', 'Confirm email to delete account')"
               />
               <div class="flex flex-wrap justify-end gap-2">
                 <Button
@@ -472,7 +476,7 @@ async function deleteOperator() {
                   :disabled="isOperatorActionBusy"
                   @click="isDeleteConfirmationOpen = false"
                 >
-                  Batal
+                  {{ text('Batal', 'Cancel') }}
                 </Button>
                 <Button
                   variant="destructive"
@@ -480,7 +484,7 @@ async function deleteOperator() {
                   @click="deleteOperator"
                 >
                   <LoaderCircle v-if="pendingAction === 'delete'" class="size-4 animate-spin" />
-                  {{ pendingAction === 'delete' ? 'Menghapus...' : 'Ya, hapus permanen' }}
+                  {{ pendingAction === 'delete' ? text('Menghapus...', 'Deleting...') : text('Ya, hapus permanen', 'Yes, delete permanently') }}
                 </Button>
               </div>
             </div>
@@ -489,7 +493,7 @@ async function deleteOperator() {
 
         <DialogFooter>
           <Button variant="outline" :disabled="isOperatorActionBusy" @click="handleDetailsDialogOpenChange(false)">
-            Tutup
+            {{ text('Tutup', 'Close') }}
           </Button>
         </DialogFooter>
       </DialogContent>

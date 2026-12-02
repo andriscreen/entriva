@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 definePageMeta({ layout: 'dashboard' })
+const { text } = useAppLanguage()
 
 type QueueStatus = 'waiting_in_yard' | 'called_to_dock' | 'unloading'
 type QueueRecord = {
@@ -69,10 +70,10 @@ const unassignedYardVehicleCount = computed(() => {
   }).length
 })
 
-const queueStatusLabels: Record<QueueStatus, string> = {
-  waiting_in_yard: 'Waiting in yard',
-  called_to_dock: 'Called to dock',
-  unloading: 'Unloading',
+const queueStatusLabels: Record<QueueStatus, [string, string]> = {
+  waiting_in_yard: ['Menunggu di yard', 'Waiting in yard'],
+  called_to_dock: ['Dipanggil ke dock', 'Called to dock'],
+  unloading: ['Sedang bongkar', 'Unloading'],
 }
 
 function getErrorMessage(error: unknown) {
@@ -80,7 +81,7 @@ function getErrorMessage(error: unknown) {
   if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
     return error.message
   }
-  return 'Unable to load Command Center data.'
+  return text('Tidak dapat memuat data Pusat Kendali.', 'Unable to load Command Center data.')
 }
 
 function reportDashboardError(error: unknown) {
@@ -205,7 +206,7 @@ async function loadCommandCenter() {
   try {
     const { data: authData, error: authError } = await supabase.auth.getUser()
     if (authError) throw authError
-    if (!authData.user) throw new Error('Your session could not be verified. Please sign in again.')
+    if (!authData.user) throw new Error(text('Sesi tidak dapat diverifikasi. Silakan masuk kembali.', 'Your session could not be verified. Please sign in again.'))
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
@@ -215,7 +216,7 @@ async function loadCommandCenter() {
 
     if (profileError) throw profileError
     if (typeof profile.plant_location !== 'string' || !profile.plant_location.trim()) {
-      throw new Error('Plant location is missing from your profile. Contact an administrator.')
+      throw new Error(text('Lokasi plant tidak tercantum di profil. Hubungi administrator.', 'Plant location is missing from your profile. Contact an administrator.'))
     }
 
     plantLocation.value = profile.plant_location.trim()
@@ -230,7 +231,7 @@ async function loadCommandCenter() {
 
 function getQueueLocation(queue: QueueRecord) {
   const nodeId = getQueueNodeId(queue)
-  return mapNodes.value.find(node => node.id === nodeId)?.name ?? 'Unassigned'
+  return mapNodes.value.find(node => node.id === nodeId)?.name ?? text('Belum ditetapkan', 'Unassigned')
 }
 
 onMounted(loadCommandCenter)
@@ -245,9 +246,9 @@ onUnmounted(() => {
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <p class="text-sm text-muted-foreground">
-          Yard control room<span v-if="plantLocation"> · {{ plantLocation }}</span>
+          {{ text('Ruang kendali yard', 'Yard control room') }}<span v-if="plantLocation"> · {{ plantLocation }}</span>
         </p>
-        <h1 class="text-3xl font-semibold tracking-tight">Command center</h1>
+        <h1 class="text-3xl font-semibold tracking-tight">{{ text('Pusat kendali', 'Command center') }}</h1>
       </div>
       <Button
         variant="outline"
@@ -255,7 +256,7 @@ onUnmounted(() => {
         @click="refreshData"
       >
         <RefreshCw class="size-4" :class="isRefreshing ? 'animate-spin' : ''" />
-        Refresh data
+        {{ text('Muat ulang data', 'Refresh data') }}
       </Button>
     </div>
 
@@ -267,37 +268,37 @@ onUnmounted(() => {
       {{ dashboardError }}
     </p>
 
-    <section class="grid gap-4 md:grid-cols-3" aria-label="Yard status">
+    <section class="grid gap-4 md:grid-cols-3" :aria-label="text('Status yard', 'Yard status')">
       <Card>
         <CardHeader>
-          <CardDescription>Vehicles in yard</CardDescription>
+          <CardDescription>{{ text('Kendaraan di yard', 'Vehicles in yard') }}</CardDescription>
           <CardTitle class="flex items-center gap-2 text-3xl">
             <Truck class="size-6 text-muted-foreground" />
             {{ isLoading ? '—' : dashboardError ? '—' : yardQueues.length }}
           </CardTitle>
         </CardHeader>
         <CardContent class="pt-0">
-          <p class="text-xs text-muted-foreground">Waiting in yard, at dock, or unloading</p>
+          <p class="text-xs text-muted-foreground">{{ text('Menunggu di yard, di dock, atau sedang bongkar', 'Waiting in yard, at dock, or unloading') }}</p>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardDescription>Waiting for dock</CardDescription>
+          <CardDescription>{{ text('Menunggu dock', 'Waiting for dock') }}</CardDescription>
           <CardTitle class="text-3xl">
             {{ isLoading ? '—' : dashboardError ? '—' : waitingForDockCount }}
           </CardTitle>
         </CardHeader>
         <CardContent class="pt-0">
           <p class="text-xs text-muted-foreground">
-            Queue status
+            {{ text('Status antrean', 'Queue status') }}
           </p>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardDescription>Available docks</CardDescription>
+          <CardDescription>{{ text('Dock tersedia', 'Available docks') }}</CardDescription>
           <CardTitle class="flex items-center gap-2 text-3xl">
             <MapPinned class="size-6 text-muted-foreground" />
             {{ isLoading ? '—' : dashboardError ? '—' : availableDockCount }}
@@ -305,7 +306,7 @@ onUnmounted(() => {
         </CardHeader>
         <CardContent class="pt-0">
           <p class="text-xs text-muted-foreground">
-            {{ isLoading || dashboardError ? 'Active docks from Supabase' : `of ${activeDocks.length} active docks` }}
+            {{ isLoading || dashboardError ? text('Dock aktif dari Supabase', 'Active docks from Supabase') : text(`dari ${activeDocks.length} dock aktif`, `of ${activeDocks.length} active docks`) }}
           </p>
         </CardContent>
       </Card>
@@ -315,27 +316,27 @@ onUnmounted(() => {
       <Card>
         <CardHeader class="flex-row items-start justify-between space-y-0">
           <div>
-            <CardTitle>Live vehicle queue</CardTitle>
-            <CardDescription class="mt-1">Next 3 vehicles in gate check-in order (FIFO) for {{ plantLocation || 'your plant' }}.</CardDescription>
+            <CardTitle>{{ text('Antrean kendaraan langsung', 'Live vehicle queue') }}</CardTitle>
+            <CardDescription class="mt-1">{{ text(`3 kendaraan berikutnya berdasarkan urutan check-in gerbang (FIFO) untuk ${plantLocation || 'plant Anda'}.`, `Next 3 vehicles in gate check-in order (FIFO) for ${plantLocation || 'your plant'}.`) }}</CardDescription>
           </div>
           <div class="flex items-center gap-2">
             <Badge variant="secondary" class="gap-1.5">
               <Activity class="size-3" />
-              {{ realtimeStatus }}
+              {{ text(realtimeStatus === 'Connecting' ? 'Menghubungkan' : realtimeStatus === 'Offline' ? 'Offline' : 'Langsung', realtimeStatus) }}
             </Badge>
             <Button as-child variant="outline" size="sm">
               <NuxtLink to="/dashboard/operator/live-queue">
-                View all
+                {{ text('Lihat semua', 'View all') }}
                 <ArrowRight class="size-4" />
               </NuxtLink>
             </Button>
           </div>
         </CardHeader>
         <CardContent class="space-y-3">
-          <p v-if="isLoading" class="py-8 text-center text-sm text-muted-foreground">Loading queue…</p>
-          <p v-else-if="dashboardError" class="py-8 text-center text-sm text-muted-foreground">Queue data is unavailable.</p>
+          <p v-if="isLoading" class="py-8 text-center text-sm text-muted-foreground">{{ text('Memuat antrean…', 'Loading queue…') }}</p>
+          <p v-else-if="dashboardError" class="py-8 text-center text-sm text-muted-foreground">{{ text('Data antrean tidak tersedia.', 'Queue data is unavailable.') }}</p>
           <p v-else-if="queues.length === 0" class="py-8 text-center text-sm text-muted-foreground">
-            No vehicles have entered the yard yet. Vehicles appear after security scans their barcode at the gate.
+            {{ text('Belum ada kendaraan yang memasuki yard. Kendaraan akan muncul setelah petugas keamanan memindai barcode di gerbang.', 'No vehicles have entered the yard yet. Vehicles appear after security scans their barcode at the gate.') }}
           </p>
           <article
             v-for="queue in queues"
@@ -348,12 +349,12 @@ onUnmounted(() => {
                 <p class="font-semibold">{{ queue.license_plate }}</p>
                 <p class="text-xs text-muted-foreground">{{ queue.queue_number }}</p>
               </div>
-              <Badge variant="outline">{{ queueStatusLabels[queue.status] }}</Badge>
+              <Badge variant="outline">{{ text(...queueStatusLabels[queue.status]) }}</Badge>
             </div>
 
             <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               <div>
-                <p class="text-xs text-muted-foreground">Driver</p>
+                <p class="text-xs text-muted-foreground">{{ text('Sopir', 'Driver') }}</p>
                 <p class="mt-1 text-sm font-medium">{{ queue.driver_name }}</p>
               </div>
               <div>
@@ -361,7 +362,7 @@ onUnmounted(() => {
                 <p class="mt-1 text-sm font-medium">{{ queue.vendor?.name ?? '—' }}</p>
               </div>
               <div class="space-y-1">
-                <p class="text-xs text-muted-foreground">Location / dock</p>
+                <p class="text-xs text-muted-foreground">{{ text('Lokasi / dock', 'Location / dock') }}</p>
                 <p class="mt-1 text-sm font-medium">{{ getQueueLocation(queue) }}</p>
               </div>
             </div>
@@ -372,34 +373,34 @@ onUnmounted(() => {
       <Card>
         <CardHeader class="p-4 pb-2">
           <div class="flex items-center justify-between gap-2">
-            <CardTitle class="flex items-center gap-2"><MapPinned class="size-4" /> Yard nodes</CardTitle>
-            <Badge v-if="!isLoading && !dashboardError" variant="secondary">{{ yardQueues.length }} total</Badge>
+            <CardTitle class="flex items-center gap-2"><MapPinned class="size-4" /> {{ text('Node yard', 'Yard nodes') }}</CardTitle>
+            <Badge v-if="!isLoading && !dashboardError" variant="secondary">{{ yardQueues.length }} {{ text('total', 'total') }}</Badge>
           </div>
-          <CardDescription>Vehicles in yard statuses, grouped by dock.</CardDescription>
+          <CardDescription>{{ text('Kendaraan dalam status yard, dikelompokkan berdasarkan dock.', 'Vehicles in yard statuses, grouped by dock.') }}</CardDescription>
         </CardHeader>
         <CardContent class="space-y-2 p-4 pt-2">
-          <p v-if="isLoading" class="py-4 text-sm text-muted-foreground">Loading yard nodes…</p>
-          <p v-else-if="dashboardError" class="py-4 text-sm text-muted-foreground">Yard node data is unavailable.</p>
-          <p v-else-if="yardNodes.length === 0" class="py-4 text-sm text-muted-foreground">No active docks configured for this plant.</p>
+          <p v-if="isLoading" class="py-4 text-sm text-muted-foreground">{{ text('Memuat node yard…', 'Loading yard nodes…') }}</p>
+          <p v-else-if="dashboardError" class="py-4 text-sm text-muted-foreground">{{ text('Data node yard tidak tersedia.', 'Yard node data is unavailable.') }}</p>
+          <p v-else-if="yardNodes.length === 0" class="py-4 text-sm text-muted-foreground">{{ text('Belum ada dock aktif yang dikonfigurasi untuk plant ini.', 'No active docks configured for this plant.') }}</p>
           <Card v-for="node in yardNodes" v-else :key="node.id" size="sm" class="bg-muted/30">
             <CardContent class="flex items-center justify-between p-2.5">
               <div>
                 <p class="font-medium">{{ node.name }}</p>
-                <p class="text-xs text-muted-foreground">{{ node.node_type.replace('_', ' ') }}</p>
+                <p class="text-xs text-muted-foreground">{{ text(node.node_type === 'dock' ? 'Dock' : node.node_type.replace('_', ' '), node.node_type.replace('_', ' ')) }}</p>
               </div>
               <Badge :variant="node.vehicleCount ? 'outline' : 'secondary'">
-                {{ node.vehicleCount }} {{ node.vehicleCount === 1 ? 'vehicle' : 'vehicles' }}
+                {{ text(`${node.vehicleCount} ${node.vehicleCount === 1 ? 'kendaraan' : 'kendaraan'}`, `${node.vehicleCount} ${node.vehicleCount === 1 ? 'vehicle' : 'vehicles'}`) }}
               </Badge>
             </CardContent>
           </Card>
           <Card v-if="unassignedYardVehicleCount > 0 && !isLoading && !dashboardError" size="sm" class="border-dashed bg-muted/20">
             <CardContent class="flex items-center justify-between p-2.5">
               <div>
-                <p class="font-medium">Unassigned / other</p>
-                <p class="text-xs text-muted-foreground">No active yard node matches</p>
+                <p class="font-medium">{{ text('Belum ditetapkan / lainnya', 'Unassigned / other') }}</p>
+                <p class="text-xs text-muted-foreground">{{ text('Tidak ada node yard aktif yang cocok', 'No active yard node matches') }}</p>
               </div>
               <Badge variant="outline">
-                {{ unassignedYardVehicleCount }} {{ unassignedYardVehicleCount === 1 ? 'vehicle' : 'vehicles' }}
+                {{ text(`${unassignedYardVehicleCount} kendaraan`, `${unassignedYardVehicleCount} ${unassignedYardVehicleCount === 1 ? 'vehicle' : 'vehicles'}`) }}
               </Badge>
             </CardContent>
           </Card>

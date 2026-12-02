@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 definePageMeta({ layout: 'dashboard' })
+const { text } = useAppLanguage()
 
 type DockRecord = {
   id: string
@@ -65,7 +66,7 @@ function getErrorMessage(error: unknown) {
   if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
     return error.message
   }
-  return 'Data docking gagal dimuat.'
+  return text('Data docking gagal dimuat.', 'Dock data failed to load.')
 }
 
 function isDockNameTaken(name: string, exceptId?: string) {
@@ -78,7 +79,7 @@ function isDockNameTaken(name: string, exceptId?: string) {
 async function ensureAuthenticated() {
   const { data, error } = await supabase.auth.getUser()
   if (error) throw error
-  if (!data.user) throw new Error('Sesi pengguna tidak ditemukan. Silakan masuk kembali.')
+  if (!data.user) throw new Error(text('Sesi pengguna tidak ditemukan. Silakan masuk kembali.', 'User session not found. Please sign in again.'))
 }
 
 async function loadActiveQueueAssignments(currentPlant: string) {
@@ -108,7 +109,7 @@ async function loadDocks() {
   try {
     const { data: authData, error: authError } = await supabase.auth.getUser()
     if (authError) throw authError
-    if (!authData.user) throw new Error('Sesi pengguna tidak ditemukan. Silakan masuk kembali.')
+    if (!authData.user) throw new Error(text('Sesi pengguna tidak ditemukan. Silakan masuk kembali.', 'User session not found. Please sign in again.'))
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
@@ -118,7 +119,7 @@ async function loadDocks() {
 
     if (profileError) throw profileError
     if (typeof profile.plant_location !== 'string' || !profile.plant_location.trim()) {
-      throw new Error('Lokasi plant akun tidak ditemukan.')
+      throw new Error(text('Lokasi plant akun tidak ditemukan.', 'Plant location is missing from this account.'))
     }
 
     const currentPlant = profile.plant_location.trim()
@@ -176,11 +177,11 @@ function handleRenameDialogOpenChange(open: boolean) {
 async function addDock() {
   const name = newDockName.value.trim()
   if (!name) {
-    dialogError.value = 'Nama dock wajib diisi.'
+    dialogError.value = text('Nama dock wajib diisi.', 'Dock name is required.')
     return
   }
   if (isDockNameTaken(name)) {
-    dialogError.value = 'Nama dock sudah digunakan di plant ini.'
+    dialogError.value = text('Nama dock sudah digunakan di plant ini.', 'This dock name is already used at this plant.')
     return
   }
 
@@ -204,7 +205,7 @@ async function addDock() {
 
     docks.value = [...docks.value, data].sort((first, second) => first.name.localeCompare(second.name))
     isAddDialogOpen.value = false
-    showSuccess(`Dock ${name} berhasil ditambahkan.`)
+    showSuccess(text(`Dock ${name} berhasil ditambahkan.`, `Dock ${name} was added successfully.`))
   } catch (error) {
     console.error('Unable to add dock', error)
     dialogError.value = getErrorMessage(error)
@@ -218,11 +219,11 @@ async function renameDock() {
   const name = renamedDockName.value.trim()
   if (!dock) return
   if (!name) {
-    dialogError.value = 'Nama dock wajib diisi.'
+    dialogError.value = text('Nama dock wajib diisi.', 'Dock name is required.')
     return
   }
   if (isDockNameTaken(name, dock.id)) {
-    dialogError.value = 'Nama dock sudah digunakan di plant ini.'
+    dialogError.value = text('Nama dock sudah digunakan di plant ini.', 'This dock name is already used at this plant.')
     return
   }
 
@@ -241,14 +242,14 @@ async function renameDock() {
       .maybeSingle()
 
     if (error) throw error
-    if (!data) throw new Error('Dock tidak ditemukan. Muat ulang data dan coba lagi.')
+    if (!data) throw new Error(text('Dock tidak ditemukan. Muat ulang data dan coba lagi.', 'Dock not found. Refresh the data and try again.'))
 
     docks.value = docks.value
       .map(existingDock => existingDock.id === dock.id ? data : existingDock)
       .sort((first, second) => first.name.localeCompare(second.name))
     isRenameDialogOpen.value = false
     dockToRename.value = null
-    showSuccess(`Nama dock berhasil diubah menjadi ${name}.`)
+    showSuccess(text(`Nama dock berhasil diubah menjadi ${name}.`, `Dock name was changed to ${name}.`))
   } catch (error) {
     console.error('Unable to rename dock', error)
     dialogError.value = getErrorMessage(error)
@@ -278,7 +279,7 @@ async function toggleDockAvailability(dock: DockRecord) {
         .maybeSingle()
 
       if (occupancyError) throw occupancyError
-      if (occupiedQueue) throw new Error('Dock sedang digunakan kendaraan dan tidak dapat dinonaktifkan.')
+      if (occupiedQueue) throw new Error(text('Dock sedang digunakan kendaraan dan tidak dapat dinonaktifkan.', 'This dock is occupied and cannot be deactivated.'))
     }
 
     const { data, error } = await supabase
@@ -291,10 +292,13 @@ async function toggleDockAvailability(dock: DockRecord) {
       .maybeSingle()
 
     if (error) throw error
-    if (!data) throw new Error('Dock tidak ditemukan. Muat ulang data dan coba lagi.')
+    if (!data) throw new Error(text('Dock tidak ditemukan. Muat ulang data dan coba lagi.', 'Dock not found. Refresh the data and try again.'))
 
     docks.value = docks.value.map(existingDock => existingDock.id === dock.id ? data : existingDock)
-    showSuccess(`Dock ${dock.name} sekarang ${nextIsActive ? 'aktif' : 'nonaktif'}.`)
+    showSuccess(text(
+      `Dock ${dock.name} sekarang ${nextIsActive ? 'aktif' : 'nonaktif'}.`,
+      `Dock ${dock.name} is now ${nextIsActive ? 'active' : 'inactive'}.`,
+    ))
   } catch (error) {
     console.error('Unable to update dock availability', error)
     pageError.value = getErrorMessage(error)
@@ -309,18 +313,18 @@ async function toggleDockAvailability(dock: DockRecord) {
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <p class="text-sm text-muted-foreground">
-          Logistics operations<span v-if="plantLocation"> · {{ plantLocation }}</span>
+          {{ text('Operasional logistik', 'Logistics operations') }}<span v-if="plantLocation"> · {{ plantLocation }}</span>
         </p>
-        <h1 class="text-3xl font-semibold tracking-tight">Pengaturan docking</h1>
+        <h1 class="text-3xl font-semibold tracking-tight">{{ text('Pengaturan dock', 'Dock settings') }}</h1>
       </div>
       <div class="flex gap-2">
         <Button variant="outline" :disabled="isLoading || isSavingDock || togglingDockId !== null" @click="loadDocks">
           <RefreshCw class="size-4" :class="isLoading ? 'animate-spin' : ''" />
-          Refresh
+          {{ text('Muat ulang', 'Refresh') }}
         </Button>
         <Button :disabled="isLoading || isSavingDock || !plantLocation" @click="openAddDialog">
           <Plus class="size-4" />
-          Tambah dock
+          {{ text('Tambah dock', 'Add dock') }}
         </Button>
       </div>
     </div>
@@ -333,22 +337,22 @@ async function toggleDockAvailability(dock: DockRecord) {
       {{ pageError }}
     </p>
 
-    <section class="grid gap-4 sm:grid-cols-3" aria-label="Ringkasan docking">
+    <section class="grid gap-4 sm:grid-cols-3" :aria-label="text('Ringkasan dock', 'Dock summary')">
       <Card>
         <CardHeader>
-          <CardDescription>Total dock</CardDescription>
+          <CardDescription>{{ text('Total dock', 'Total docks') }}</CardDescription>
           <CardTitle class="text-3xl">{{ isLoading || pageError ? '—' : docks.length }}</CardTitle>
         </CardHeader>
       </Card>
       <Card>
         <CardHeader>
-          <CardDescription>Tersedia</CardDescription>
+          <CardDescription>{{ text('Tersedia', 'Available') }}</CardDescription>
           <CardTitle class="text-3xl">{{ isLoading || pageError ? '—' : availableDockCount }}</CardTitle>
         </CardHeader>
       </Card>
       <Card>
         <CardHeader>
-          <CardDescription>Sedang digunakan</CardDescription>
+          <CardDescription>{{ text('Sedang digunakan', 'In use') }}</CardDescription>
           <CardTitle class="text-3xl">{{ isLoading || pageError ? '—' : occupiedDockCount }}</CardTitle>
         </CardHeader>
       </Card>
@@ -356,49 +360,49 @@ async function toggleDockAvailability(dock: DockRecord) {
 
     <Card>
       <CardHeader>
-        <CardTitle class="flex items-center gap-2"><Dock class="size-5" /> Dock di plant {{ plantLocation || 'akun' }}</CardTitle>
+        <CardTitle class="flex items-center gap-2"><Dock class="size-5" /> {{ text(`Dock di plant ${plantLocation || 'akun'}`, `Docks at plant ${plantLocation || 'account'}`) }}</CardTitle>
         <CardDescription>
-          Kelola nama dan ketersediaan dock. Dock yang sedang ditempati kendaraan tidak dapat dinonaktifkan.
+          {{ text('Kelola nama dan ketersediaan dock. Dock yang sedang ditempati kendaraan tidak dapat dinonaktifkan.', 'Manage dock names and availability. Docks occupied by vehicles cannot be deactivated.') }}
         </CardDescription>
       </CardHeader>
       <CardContent>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Nama dock</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Ketersediaan</TableHead>
-              <TableHead class="text-right">Tindakan</TableHead>
+              <TableHead>{{ text('Nama dock', 'Dock name') }}</TableHead>
+              <TableHead>{{ text('Status', 'Status') }}</TableHead>
+              <TableHead>{{ text('Ketersediaan', 'Availability') }}</TableHead>
+              <TableHead class="text-right">{{ text('Tindakan', 'Actions') }}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             <TableRow v-if="isLoading">
               <TableCell colspan="4" class="py-8 text-center text-muted-foreground">
                 <LoaderCircle class="mr-2 inline size-4 animate-spin" />
-                Memuat data dock...
+                {{ text('Memuat data dock...', 'Loading dock data...') }}
               </TableCell>
             </TableRow>
             <TableRow v-else-if="pageError">
               <TableCell colspan="4" class="py-8 text-center text-muted-foreground">
-                Data dock tidak dapat ditampilkan.
+                {{ text('Data dock tidak dapat ditampilkan.', 'Dock data could not be displayed.') }}
               </TableCell>
             </TableRow>
             <TableRow v-else-if="docks.length === 0">
               <TableCell colspan="4" class="py-8 text-center text-muted-foreground">
-                Belum ada dock di plant ini. Tambahkan dock untuk mulai mengatur ketersediaannya.
+                {{ text('Belum ada dock di plant ini. Tambahkan dock untuk mulai mengatur ketersediaannya.', 'There are no docks at this plant yet. Add a dock to manage its availability.') }}
               </TableCell>
             </TableRow>
             <TableRow v-for="dock in docks" v-else :key="dock.id">
               <TableCell class="font-medium">{{ dock.name }}</TableCell>
               <TableCell>
                 <Badge :variant="dock.is_active === true ? 'secondary' : 'outline'">
-                  {{ dock.is_active === true ? 'Aktif' : 'Nonaktif' }}
+                  {{ dock.is_active === true ? text('Aktif', 'Active') : text('Nonaktif', 'Inactive') }}
                 </Badge>
               </TableCell>
               <TableCell>
-                <span v-if="dock.is_active !== true">Tidak tersedia</span>
-                <span v-else-if="occupiedDockIds.has(dock.id)">Sedang digunakan</span>
-                <span v-else>Tersedia</span>
+                <span v-if="dock.is_active !== true">{{ text('Tidak tersedia', 'Unavailable') }}</span>
+                <span v-else-if="occupiedDockIds.has(dock.id)">{{ text('Sedang digunakan', 'In use') }}</span>
+                <span v-else>{{ text('Tersedia', 'Available') }}</span>
               </TableCell>
               <TableCell>
                 <div class="flex justify-end gap-2">
@@ -409,19 +413,19 @@ async function toggleDockAvailability(dock: DockRecord) {
                     @click="openRenameDialog(dock)"
                   >
                     <Pencil class="size-4" />
-                    Ganti nama
+                    {{ text('Ganti nama', 'Rename') }}
                   </Button>
                   <Button
                     :variant="dock.is_active === true ? 'destructive' : 'secondary'"
                     size="sm"
                     :disabled="isLoading || isSavingDock || togglingDockId !== null || (dock.is_active === true && occupiedDockIds.has(dock.id))"
                     :title="dock.is_active === true && occupiedDockIds.has(dock.id)
-                      ? 'Dock sedang digunakan kendaraan'
+                      ? text('Dock sedang digunakan kendaraan', 'Dock is occupied by a vehicle')
                       : undefined"
                     @click="toggleDockAvailability(dock)"
                   >
                     <LoaderCircle v-if="togglingDockId === dock.id" class="size-4 animate-spin" />
-                    {{ dock.is_active === true ? 'Nonaktifkan' : 'Aktifkan' }}
+                    {{ dock.is_active === true ? text('Nonaktifkan', 'Deactivate') : text('Aktifkan', 'Activate') }}
                   </Button>
                 </div>
               </TableCell>
@@ -434,12 +438,12 @@ async function toggleDockAvailability(dock: DockRecord) {
     <Dialog :open="isAddDialogOpen" @update:open="handleAddDialogOpenChange">
       <DialogContent :show-close-button="!isSavingDock">
         <DialogHeader>
-          <DialogTitle>Tambah dock</DialogTitle>
-          <DialogDescription>Dock akan ditambahkan ke plant {{ plantLocation }} dalam keadaan aktif.</DialogDescription>
+          <DialogTitle>{{ text('Tambah dock', 'Add dock') }}</DialogTitle>
+          <DialogDescription>{{ text(`Dock akan ditambahkan ke plant ${plantLocation} dalam keadaan aktif.`, `The dock will be added to plant ${plantLocation} as active.`) }}</DialogDescription>
         </DialogHeader>
         <form class="space-y-4" @submit.prevent="addDock">
           <div class="space-y-2">
-            <Label for="new-dock-name">Nama dock</Label>
+            <Label for="new-dock-name">{{ text('Nama dock', 'Dock name') }}</Label>
             <Input id="new-dock-name" v-model="newDockName" maxlength="120" required autofocus />
           </div>
           <p v-if="dialogError" role="alert" class="text-sm text-red-600 dark:text-red-400">
@@ -447,11 +451,11 @@ async function toggleDockAvailability(dock: DockRecord) {
           </p>
           <DialogFooter>
             <Button type="button" variant="outline" :disabled="isSavingDock" @click="handleAddDialogOpenChange(false)">
-              Batal
+              {{ text('Batal', 'Cancel') }}
             </Button>
             <Button type="submit" :disabled="isSavingDock || !newDockName.trim()">
               <LoaderCircle v-if="isSavingDock" class="size-4 animate-spin" />
-              {{ isSavingDock ? 'Menyimpan...' : 'Simpan dock' }}
+              {{ isSavingDock ? text('Menyimpan...', 'Saving...') : text('Simpan dock', 'Save dock') }}
             </Button>
           </DialogFooter>
         </form>
@@ -461,12 +465,12 @@ async function toggleDockAvailability(dock: DockRecord) {
     <Dialog :open="isRenameDialogOpen" @update:open="handleRenameDialogOpenChange">
       <DialogContent :show-close-button="!isSavingDock">
         <DialogHeader>
-          <DialogTitle>Ganti nama dock</DialogTitle>
-          <DialogDescription>Perubahan nama langsung berlaku pada plant {{ plantLocation }}.</DialogDescription>
+          <DialogTitle>{{ text('Ganti nama dock', 'Rename dock') }}</DialogTitle>
+          <DialogDescription>{{ text(`Perubahan nama langsung berlaku pada plant ${plantLocation}.`, `The renamed dock will be used immediately at plant ${plantLocation}.`) }}</DialogDescription>
         </DialogHeader>
         <form class="space-y-4" @submit.prevent="renameDock">
           <div class="space-y-2">
-            <Label for="rename-dock-name">Nama dock</Label>
+            <Label for="rename-dock-name">{{ text('Nama dock', 'Dock name') }}</Label>
             <Input id="rename-dock-name" v-model="renamedDockName" maxlength="120" required autofocus />
           </div>
           <p v-if="dialogError" role="alert" class="text-sm text-red-600 dark:text-red-400">
@@ -474,11 +478,11 @@ async function toggleDockAvailability(dock: DockRecord) {
           </p>
           <DialogFooter>
             <Button type="button" variant="outline" :disabled="isSavingDock" @click="handleRenameDialogOpenChange(false)">
-              Batal
+              {{ text('Batal', 'Cancel') }}
             </Button>
             <Button type="submit" :disabled="isSavingDock || !renamedDockName.trim()">
               <LoaderCircle v-if="isSavingDock" class="size-4 animate-spin" />
-              {{ isSavingDock ? 'Menyimpan...' : 'Simpan perubahan' }}
+              {{ isSavingDock ? text('Menyimpan...', 'Saving...') : text('Simpan perubahan', 'Save changes') }}
             </Button>
           </DialogFooter>
         </form>

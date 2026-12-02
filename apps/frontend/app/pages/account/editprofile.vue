@@ -24,6 +24,7 @@ definePageMeta({
 
 const supabase = useSupabaseClient()
 const user = useSupabaseUser()
+const { text } = useAppLanguage()
 const accountAvatarPath = useState('account-avatar-path', () => '')
 
 const avatarOptions = Array.from({ length: 18 }, (_, index) => `/avatar/avatar${index + 1}.jpg`)
@@ -51,6 +52,18 @@ const { showSuccess } = useSuccessModal()
 
 const accountEmail = computed(() => user.value?.email ?? '')
 const selectedAvatar = computed(() => profile.avatarPath || avatarOptions[0])
+const roleLabel = computed(() => {
+  const roles: Record<string, [string, string]> = {
+    super_admin: ['Super Admin', 'Super Admin'],
+    admin_logistics: ['Admin Logistik', 'Logistics Admin'],
+    operator_logistics: ['Operator Yard', 'Yard Operator'],
+    admin_fs: ['Admin FS / GA', 'FS / GA Admin'],
+    user_paragonian: ['User Paragonian', 'Paragonian User'],
+    it_support: ['Dukungan TI', 'IT Support'],
+  }
+  const role = roles[profile.role]
+  return role ? text(role[0], role[1]) : profile.role.replaceAll('_', ' ')
+})
 
 onMounted(loadProfile)
 
@@ -87,7 +100,7 @@ async function loadProfile() {
     accountAvatarPath.value = profile.avatarPath
   } catch (error) {
     console.error('Failed to load profile', error)
-    profileError.value = 'Profil gagal dimuat. Silakan coba lagi.'
+    profileError.value = text('Profil gagal dimuat. Silakan coba lagi.', 'Failed to load profile. Please try again.')
   } finally {
     isLoading.value = false
   }
@@ -100,14 +113,14 @@ async function saveProfile() {
   profileError.value = ''
 
   if (!profileUserId.value) {
-    profileError.value = 'Sesi akun tidak tersedia. Muat ulang halaman dan coba lagi.'
+    profileError.value = text('Sesi akun tidak tersedia. Muat ulang halaman dan coba lagi.', 'Account session is unavailable. Refresh the page and try again.')
     isSavingProfile.value = false
     return
   }
 
   const fullName = profile.fullName.trim()
   if (!fullName) {
-    profileError.value = 'Nama lengkap wajib diisi.'
+    profileError.value = text('Nama lengkap wajib diisi.', 'Full name is required.')
     isSavingProfile.value = false
     return
   }
@@ -137,16 +150,16 @@ async function saveProfile() {
     })
 
     if (metadataError) {
-      profileError.value = 'Profil tersimpan, tetapi nama akun gagal diperbarui.'
+      profileError.value = text('Profil tersimpan, tetapi nama akun gagal diperbarui.', 'Profile saved, but the account name could not be updated.')
       console.error('Failed to update account metadata', metadataError)
       return
     }
 
-    showSuccess('Profil berhasil diperbarui.')
+    showSuccess(text('Profil berhasil diperbarui.', 'Profile updated successfully.'))
   } catch (error) {
     console.error('Failed to save profile', error)
-    const details = error instanceof Error ? error.message : 'Kesalahan tidak dikenal.'
-    profileError.value = `Perubahan profil gagal disimpan: ${details}`
+    const details = error instanceof Error ? error.message : text('Kesalahan tidak dikenal.', 'Unknown error.')
+    profileError.value = text(`Perubahan profil gagal disimpan: ${details}`, `Failed to save profile changes: ${details}`)
   } finally {
     isSavingProfile.value = false
   }
@@ -158,11 +171,11 @@ async function savePassword() {
   passwordError.value = ''
 
   if (passwordForm.password.length < 8) {
-    passwordError.value = 'Kata sandi harus memiliki minimal 8 karakter.'
+    passwordError.value = text('Kata sandi harus memiliki minimal 8 karakter.', 'Password must be at least 8 characters long.')
     return
   }
   if (passwordForm.password !== passwordForm.confirmPassword) {
-    passwordError.value = 'Konfirmasi kata sandi tidak cocok.'
+    passwordError.value = text('Konfirmasi kata sandi tidak cocok.', 'Password confirmation does not match.')
     return
   }
 
@@ -173,10 +186,10 @@ async function savePassword() {
 
     passwordForm.password = ''
     passwordForm.confirmPassword = ''
-    showSuccess('Kata sandi berhasil diperbarui.')
+    showSuccess(text('Kata sandi berhasil diperbarui.', 'Password updated successfully.'))
   } catch (error) {
     console.error('Failed to update password', error)
-    passwordError.value = 'Kata sandi gagal diperbarui. Silakan coba lagi.'
+    passwordError.value = text('Kata sandi gagal diperbarui. Silakan coba lagi.', 'Failed to update password. Please try again.')
   } finally {
     isSavingPassword.value = false
   }
@@ -185,7 +198,7 @@ async function savePassword() {
 async function returnToDashboard() {
   const path = getDashboardPath(profile.role)
   if (!path) {
-    profileError.value = 'Role akun tidak valid. Hubungi administrator.'
+    profileError.value = text('Role akun tidak valid. Hubungi administrator.', 'Account role is invalid. Contact an administrator.')
     return
   }
 
@@ -197,13 +210,13 @@ async function returnToDashboard() {
   <div class="mx-auto max-w-5xl space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <p class="text-sm text-muted-foreground">Account settings</p>
-        <h1 class="mt-1 text-3xl font-semibold tracking-tight">Edit profile</h1>
-        <p class="mt-2 text-sm text-muted-foreground">Kelola informasi akun dan preferensi profil Anda.</p>
+        <p class="text-sm text-muted-foreground">{{ text('Pengaturan akun', 'Account settings') }}</p>
+        <h1 class="mt-1 text-3xl font-semibold tracking-tight">{{ text('Edit profil', 'Edit profile') }}</h1>
+        <p class="mt-2 text-sm text-muted-foreground">{{ text('Kelola informasi akun dan preferensi profil Anda.', 'Manage your account information and profile preferences.') }}</p>
       </div>
       <Button variant="outline" :disabled="isLoading" @click="returnToDashboard">
         <ArrowLeft class="size-4" />
-        Kembali ke dashboard
+        {{ text('Kembali ke dashboard', 'Back to dashboard') }}
       </Button>
     </div>
 
@@ -217,7 +230,7 @@ async function returnToDashboard() {
 
     <div v-if="isLoading" class="flex items-center justify-center rounded-2xl border bg-card p-12 text-muted-foreground">
       <LoaderCircle class="mr-2 size-4 animate-spin" />
-      Memuat profil...
+      {{ text('Memuat profil...', 'Loading profile...') }}
     </div>
 
     <template v-else>
@@ -225,9 +238,9 @@ async function returnToDashboard() {
         <CardHeader>
           <CardTitle class="flex items-center gap-2">
             <UserRound class="size-5 text-primary" />
-            Informasi profil
+            {{ text('Informasi profil', 'Profile information') }}
           </CardTitle>
-          <CardDescription>Perbarui nama, kontak, lokasi plant, dan avatar akun.</CardDescription>
+          <CardDescription>{{ text('Perbarui nama, kontak, lokasi plant, dan avatar akun.', 'Update your name, contact details, plant location, and account avatar.') }}</CardDescription>
         </CardHeader>
         <CardContent>
           <form class="space-y-7" @submit.prevent="saveProfile">
@@ -237,8 +250,8 @@ async function returnToDashboard() {
                 <AvatarFallback>{{ profile.fullName.slice(0, 2).toUpperCase() || 'U' }}</AvatarFallback>
               </Avatar>
               <div>
-                <p class="font-medium">Pilih avatar</p>
-                <p class="mt-1 text-sm text-muted-foreground">Pilih salah satu avatar yang tersedia.</p>
+                <p class="font-medium">{{ text('Pilih avatar', 'Choose an avatar') }}</p>
+                <p class="mt-1 text-sm text-muted-foreground">{{ text('Pilih salah satu avatar yang tersedia.', 'Choose one of the available avatars.') }}</p>
               </div>
               <div class="grid grid-cols-6 gap-2 sm:ml-auto sm:grid-cols-9">
                 <button
@@ -246,7 +259,7 @@ async function returnToDashboard() {
                   :key="avatar"
                   type="button"
                   class="relative rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                  :aria-label="`Pilih ${avatar.split('/').pop()}`"
+                  :aria-label="text(`Pilih ${avatar.split('/').pop()}`, `Choose ${avatar.split('/').pop()}`)"
                   :aria-pressed="selectedAvatar === avatar"
                   @click="profile.avatarPath = avatar"
                 >
@@ -263,7 +276,7 @@ async function returnToDashboard() {
 
             <div class="grid gap-5 md:grid-cols-2">
               <div class="space-y-2">
-                <Label for="full-name">Nama lengkap</Label>
+                <Label for="full-name">{{ text('Nama lengkap', 'Full name') }}</Label>
                 <Input id="full-name" v-model="profile.fullName" autocomplete="name" maxlength="120" required />
               </div>
               <div class="space-y-2">
@@ -272,14 +285,13 @@ async function returnToDashboard() {
                   <Mail class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input id="email" :model-value="accountEmail" class="pl-9" type="email" disabled />
                 </div>
-                <p class="text-xs text-muted-foreground">Email dikelola oleh Supabase Auth dan tidak dapat diubah di sini.</p>
               </div>
               <div class="space-y-2">
-                <Label for="phone-number">Nomor telepon</Label>
-                <Input id="phone-number" v-model="profile.phoneNumber" type="tel" autocomplete="tel" maxlength="30" placeholder="Contoh: 081234567890" />
+                <Label for="phone-number">{{ text('Nomor telepon', 'Phone number') }}</Label>
+                <Input id="phone-number" v-model="profile.phoneNumber" type="tel" autocomplete="tel" maxlength="30" :placeholder="text('Contoh: 081234567890', 'Example: 081234567890')" />
               </div>
               <div class="space-y-2">
-                <Label for="plant-location">Lokasi plant</Label>
+                <Label for="plant-location">{{ text('Lokasi plant', 'Plant location') }}</Label>
                 <div class="relative">
                   <MapPin class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <select
@@ -292,12 +304,12 @@ async function returnToDashboard() {
                 </div>
               </div>
               <div class="space-y-2">
-                <Label for="role">Role</Label>
+                <Label for="role">{{ text('Peran', 'Role') }}</Label>
                 <div class="relative">
                   <ShieldCheck class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input id="role" :model-value="profile.role.replaceAll('_', ' ')" class="pl-9 capitalize" disabled />
+                  <Input id="role" :model-value="roleLabel" class="pl-9 capitalize" disabled />
                 </div>
-                <p class="text-xs text-muted-foreground">Role hanya dapat diubah oleh administrator.</p>
+                <p class="text-xs text-muted-foreground">{{ text('Peran hanya dapat diubah oleh administrator.', 'Your role can only be changed by an administrator.') }}</p>
               </div>
             </div>
 
@@ -305,7 +317,7 @@ async function returnToDashboard() {
               <Button type="submit" :disabled="isSavingProfile">
                 <LoaderCircle v-if="isSavingProfile" class="size-4 animate-spin" />
                 <Save v-else class="size-4" />
-                Simpan profil
+                {{ text('Simpan profil', 'Save profile') }}
               </Button>
             </div>
           </form>
@@ -316,19 +328,19 @@ async function returnToDashboard() {
         <CardHeader>
           <CardTitle class="flex items-center gap-2">
             <KeyRound class="size-5 text-primary" />
-            Ganti kata sandi
+            {{ text('Ganti kata sandi', 'Change password') }}
           </CardTitle>
-          <CardDescription>Gunakan kata sandi minimal 8 karakter.</CardDescription>
+          <CardDescription>{{ text('Gunakan kata sandi minimal 8 karakter.', 'Use a password with at least 8 characters.') }}</CardDescription>
         </CardHeader>
         <CardContent>
           <form class="space-y-5" @submit.prevent="savePassword">
             <div class="grid gap-5 md:grid-cols-2">
               <div class="space-y-2">
-                <Label for="new-password">Kata sandi baru</Label>
+                <Label for="new-password">{{ text('Kata sandi baru', 'New password') }}</Label>
                 <Input id="new-password" v-model="passwordForm.password" type="password" autocomplete="new-password" minlength="8" required />
               </div>
               <div class="space-y-2">
-                <Label for="confirm-password">Konfirmasi kata sandi</Label>
+                <Label for="confirm-password">{{ text('Konfirmasi kata sandi', 'Confirm password') }}</Label>
                 <Input id="confirm-password" v-model="passwordForm.confirmPassword" type="password" autocomplete="new-password" minlength="8" required />
               </div>
             </div>
@@ -337,7 +349,7 @@ async function returnToDashboard() {
               <Button type="submit" variant="outline" :disabled="isSavingPassword">
                 <LoaderCircle v-if="isSavingPassword" class="size-4 animate-spin" />
                 <KeyRound v-else class="size-4" />
-                Perbarui kata sandi
+                {{ text('Perbarui kata sandi', 'Update password') }}
               </Button>
             </div>
           </form>

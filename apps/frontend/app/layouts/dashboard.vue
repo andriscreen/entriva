@@ -38,6 +38,7 @@ import type { UserRole } from '@/utils/auth'
 const route = useRoute()
 const supabase = useSupabaseClient()
 const supabaseUser = useSupabaseUser()
+const { language, text } = useAppLanguage()
 const authenticatedRole = useState<UserRole | null>('authenticated-user-role', () => null)
 const accountAvatarPath = useState('account-avatar-path', () => '')
 const { theme, toggleTheme } = useAppTheme()
@@ -59,7 +60,7 @@ const accountLabel = computed(() => {
   const fullName = supabaseUser.value?.user_metadata?.full_name
   return typeof fullName === 'string' && fullName.trim()
     ? fullName
-    : supabaseUser.value?.email ?? 'Account'
+    : supabaseUser.value?.email ?? text('Akun', 'Account')
 })
 const accountInitials = computed(() => accountLabel.value.slice(0, 2).toUpperCase())
 const accountAvatar = computed(() => accountAvatarPath.value)
@@ -137,21 +138,52 @@ const dataManagementItems = [
 ] as const
 
 const yardOperationsItems = [
-  { label: 'Live vehicle queue', icon: Truck, href: '/dashboard/operator/live-queue' },
+  { label: 'Vehicle Queue', icon: Truck, href: '/dashboard/operator/live-queue' },
   { label: 'Queue History', icon: History, href: '/dashboard/operator/queue-history' },
 ] as const
 
 const roleLabelMap = {
-  'super-admin-system': 'Super Admin System',
-  'admin-logistics': 'Admin Logistik',
-  'operator-logistics': 'Operator Yard',
-  'admin-fs': 'Admin FS / GA',
-  'user-paragonian': 'User Paragonian',
-  'it-support': 'IT Support',
+  'super-admin-system': { id: 'Super Admin Sistem', en: 'Super Admin System' },
+  'admin-logistics': { id: 'Admin Logistik', en: 'Logistics Admin' },
+  'operator-logistics': { id: 'Operator Yard', en: 'Yard Operator' },
+  'admin-fs': { id: 'Admin FS / GA', en: 'FS / GA Admin' },
+  'user-paragonian': { id: 'User Paragonian', en: 'Paragonian User' },
+  'it-support': { id: 'Dukungan TI', en: 'IT Support' },
 } as const
 
 const currentNav = computed(() => navItems[roleKey.value as keyof typeof navItems] ?? navItems['super-admin-system'])
-const roleLabel = computed(() => roleLabelMap[roleKey.value as keyof typeof roleLabelMap] ?? 'Super Admin System')
+const roleLabel = computed(() => {
+  const label = roleLabelMap[roleKey.value as keyof typeof roleLabelMap] ?? roleLabelMap['super-admin-system']
+  return text(label.id, label.en)
+})
+const navLabelTranslations: Record<string, [string, string]> = {
+  Overview: ['Ringkasan', 'Overview'],
+  Users: ['Pengguna', 'Users'],
+  Nodes: ['Node', 'Nodes'],
+  Audit: ['Audit', 'Audit'],
+  'Driver approval queue': ['Antrean persetujuan sopir', 'Driver approval queue'],
+  History: ['Riwayat', 'History'],
+  Docking: ['Dock', 'Docking'],
+  'Command Center': ['Pusat Kendali', 'Command Center'],
+  'Digital Twin': ['Kembaran Digital', 'Digital Twin'],
+  Notifications: ['Notifikasi', 'Notifications'],
+  Visitors: ['Tamu', 'Visitors'],
+  'Mess Room': ['Ruang Mess', 'Mess Room'],
+  Reports: ['Laporan', 'Reports'],
+  Invite: ['Undangan', 'Invite'],
+  Schedule: ['Jadwal', 'Schedule'],
+  OpenWA: ['OpenWA', 'OpenWA'],
+  WiFi: ['Wi-Fi', 'WiFi'],
+  Support: ['Dukungan', 'Support'],
+  'Akun operator': ['Akun operator', 'Operator accounts'],
+  Vendor: ['Vendor', 'Vendors'],
+  'Vehicle Queue': ['Antrean Kendaraan', 'Vehicle Queue'],
+  'Queue History': ['Riwayat Antrean', 'Queue History'],
+}
+function getNavLabel(label: string) {
+  const translation = navLabelTranslations[label] ?? [label, label]
+  return text(translation[0], translation[1])
+}
 const isDataManagementActive = computed(() => (
   roleKey.value === 'admin-logistics' && dataManagementItems.some(item => isActiveNavItem(item.href))
 ))
@@ -176,11 +208,11 @@ watch(isYardOperationsActive, (isActive) => {
 })
 
 function formatNotificationTime(value: string | null) {
-  if (!value) return 'Time unavailable'
+  if (!value) return text('Waktu tidak tersedia', 'Time unavailable')
   const date = new Date(value)
   return Number.isNaN(date.getTime())
-    ? 'Time unavailable'
-    : new Intl.DateTimeFormat('id-ID', { dateStyle: 'short', timeStyle: 'short' }).format(date)
+    ? text('Waktu tidak tersedia', 'Time unavailable')
+    : new Intl.DateTimeFormat(language.value === 'id' ? 'id-ID' : 'en-US', { dateStyle: 'short', timeStyle: 'short' }).format(date)
 }
 
 async function loadExistingWaitingQueueIds(plantLocation: string) {
@@ -224,7 +256,7 @@ function handleQueueCheckIn(record: unknown) {
     || typeof queue.driver_name !== 'string'
   ) {
     console.error('New vehicle check-in notification is missing required queue details', record)
-    notificationError.value = 'A check-in event arrived without complete vehicle details.'
+    notificationError.value = text('Notifikasi check-in diterima tanpa detail kendaraan yang lengkap.', 'A check-in event arrived without complete vehicle details.')
     return
   }
 
@@ -250,7 +282,7 @@ async function startOperatorQueueNotifications() {
   try {
     const { data: authData, error: authError } = await supabase.auth.getUser()
     if (authError) throw authError
-    if (!authData.user) throw new Error('Your session could not be verified. Please sign in again.')
+    if (!authData.user) throw new Error(text('Sesi tidak dapat diverifikasi. Silakan masuk kembali.', 'Your session could not be verified. Please sign in again.'))
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
@@ -260,7 +292,7 @@ async function startOperatorQueueNotifications() {
 
     if (profileError) throw profileError
     if (typeof profile.plant_location !== 'string' || !profile.plant_location.trim()) {
-      throw new Error('Plant location is missing from your profile. Contact an administrator.')
+      throw new Error(text('Lokasi plant tidak tercantum di profil. Hubungi administrator.', 'Plant location is missing from your profile. Contact an administrator.'))
     }
 
     const plantLocation = profile.plant_location.trim()
@@ -279,13 +311,15 @@ async function startOperatorQueueNotifications() {
         if (status === 'SUBSCRIBED') {
           notificationError.value = ''
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          notificationError.value = 'Live check-in notifications are offline.'
+          notificationError.value = text('Notifikasi check-in langsung sedang offline.', 'Live check-in notifications are offline.')
           if (status !== 'CLOSED') console.error('Operator check-in notification channel failed', error ?? status)
         }
       })
   } catch (error) {
     console.error('Unable to start operator check-in notifications', error)
-    notificationError.value = error instanceof Error ? error.message : 'Unable to start live check-in notifications.'
+    notificationError.value = error instanceof Error
+      ? error.message
+      : text('Tidak dapat memulai notifikasi check-in langsung.', 'Unable to start live check-in notifications.')
   }
 }
 
@@ -333,7 +367,7 @@ async function handleSignOut() {
     await navigateTo('/login')
   } catch (error) {
     console.error('Supabase sign out failed', error)
-    signOutError.value = 'Tidak dapat keluar dari akun. Silakan coba lagi.'
+    signOutError.value = text('Tidak dapat keluar dari akun. Silakan coba lagi.', 'Unable to sign out. Please try again.')
   }
 }
 
@@ -357,7 +391,7 @@ onUnmounted(() => {
         v-if="isMobileSidebarOpen"
         type="button"
         class="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm lg:hidden"
-        aria-label="Close navigation menu"
+        :aria-label="text('Tutup menu navigasi', 'Close navigation menu')"
         @click="isMobileSidebarOpen = false"
       />
 
@@ -371,7 +405,7 @@ onUnmounted(() => {
         <div class="mb-8 flex h-12 items-center" :class="isSidebarCollapsed ? 'justify-center' : 'justify-between px-1'">
           <NuxtLink
             :to="currentNav[0].href"
-            aria-label="Entriva workspace home"
+            :aria-label="text('Beranda ruang kerja Entriva', 'Entriva workspace home')"
             class="flex min-w-0 items-center gap-2"
             :class="isSidebarCollapsed ? 'lg:hidden' : ''"
             @click="isMobileSidebarOpen = false"
@@ -392,8 +426,8 @@ onUnmounted(() => {
             variant="ghost"
             size="icon"
             class="hidden size-9 shrink-0 rounded-lg text-slate-400 hover:bg-white/[0.08] hover:text-white lg:inline-flex"
-            :aria-label="isSidebarCollapsed ? 'Expand sidebar' : 'Minimize sidebar'"
-            :title="isSidebarCollapsed ? 'Expand sidebar' : 'Minimize sidebar'"
+            :aria-label="isSidebarCollapsed ? text('Perluas sidebar', 'Expand sidebar') : text('Perkecil sidebar', 'Minimize sidebar')"
+            :title="isSidebarCollapsed ? text('Perluas sidebar', 'Expand sidebar') : text('Perkecil sidebar', 'Minimize sidebar')"
             @click="toggleSidebar"
           >
             <PanelLeftOpen v-if="isSidebarCollapsed" class="size-4" />
@@ -403,7 +437,7 @@ onUnmounted(() => {
             variant="ghost"
             size="icon"
             class="size-9 shrink-0 rounded-lg text-slate-400 hover:bg-white/[0.08] hover:text-white lg:hidden"
-            aria-label="Close navigation menu"
+            :aria-label="text('Tutup menu navigasi', 'Close navigation menu')"
             @click="isMobileSidebarOpen = false"
           >
             <X class="size-4" />
@@ -414,9 +448,9 @@ onUnmounted(() => {
           class="mb-3 px-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500"
           :class="isSidebarCollapsed ? 'lg:hidden' : ''"
         >
-          Workspace
+          {{ text('Ruang kerja', 'Workspace') }}
         </div>
-        <nav class="flex-1 space-y-1" aria-label="Dashboard navigation">
+        <nav class="flex-1 space-y-1" :aria-label="text('Navigasi dashboard', 'Dashboard navigation')">
           <Button
             v-for="item in currentNav"
             :key="item.label"
@@ -429,7 +463,7 @@ onUnmounted(() => {
                 ? 'bg-[#FACC15] text-[#090909] shadow-sm hover:bg-[#FDE68A] hover:text-[#090909]'
                 : 'text-slate-300 hover:bg-white/[0.07] hover:text-white',
             ]"
-            :title="isSidebarCollapsed ? item.label : undefined"
+            :title="isSidebarCollapsed ? getNavLabel(item.label) : undefined"
           >
             <NuxtLink :to="item.href" class="flex items-center" :class="isSidebarCollapsed ? 'justify-center' : 'gap-3'" @click="isMobileSidebarOpen = false">
               <component :is="item.icon" class="size-[18px]" />
@@ -439,7 +473,7 @@ onUnmounted(() => {
                   ? 'lg:max-w-0 lg:translate-x-1 lg:opacity-0'
                   : 'lg:max-w-48 lg:translate-x-0 lg:opacity-100'"
               >
-                {{ item.label }}
+                {{ getNavLabel(item.label) }}
               </span>
               <Badge
                 v-if="item.label === 'Notifications' && unreadCount > 0 && !isSidebarCollapsed"
@@ -461,7 +495,7 @@ onUnmounted(() => {
                   ? 'bg-[#FACC15] text-[#090909] shadow-sm hover:bg-[#FDE68A] hover:text-[#090909]'
                   : 'text-slate-300 hover:bg-white/[0.07] hover:text-white',
               ]"
-              :title="isSidebarCollapsed ? 'Manajemen Data' : undefined"
+              :title="isSidebarCollapsed ? text('Manajemen Data', 'Data Management') : undefined"
               :aria-expanded="isDataManagementOpen"
               aria-controls="admin-logistics-data-management"
               @click="toggleDataManagement"
@@ -474,7 +508,7 @@ onUnmounted(() => {
                     ? 'lg:max-w-0 lg:translate-x-1 lg:opacity-0'
                     : 'lg:max-w-48 lg:translate-x-0 lg:opacity-100'"
                 >
-                  Manajemen Data
+                  {{ text('Manajemen Data', 'Data Management') }}
                 </span>
                 <ChevronDown
                   v-if="!isSidebarCollapsed"
@@ -502,7 +536,7 @@ onUnmounted(() => {
                     ? 'bg-[#FACC15] text-[#090909] shadow-sm hover:bg-[#FDE68A] hover:text-[#090909]'
                     : 'text-slate-300 hover:bg-white/[0.07] hover:text-white',
                 ]"
-                :title="isSidebarCollapsed ? item.label : undefined"
+                :title="isSidebarCollapsed ? getNavLabel(item.label) : undefined"
               >
                 <NuxtLink
                   :to="item.href"
@@ -517,7 +551,7 @@ onUnmounted(() => {
                       ? 'lg:max-w-0 lg:translate-x-1 lg:opacity-0'
                       : 'lg:max-w-48 lg:translate-x-0 lg:opacity-100'"
                   >
-                    {{ item.label }}
+                    {{ getNavLabel(item.label) }}
                   </span>
                 </NuxtLink>
               </Button>
@@ -534,7 +568,7 @@ onUnmounted(() => {
                   ? 'bg-[#FACC15] text-[#090909] shadow-sm hover:bg-[#FDE68A] hover:text-[#090909]'
                   : 'text-slate-300 hover:bg-white/[0.07] hover:text-white',
               ]"
-              :title="isSidebarCollapsed ? 'Yard Operations' : undefined"
+              :title="isSidebarCollapsed ? text('Operasional Yard', 'Yard Operations') : undefined"
               :aria-expanded="isYardOperationsOpen"
               aria-controls="operator-yard-operations"
               @click="toggleYardOperations"
@@ -547,7 +581,7 @@ onUnmounted(() => {
                     ? 'lg:max-w-0 lg:translate-x-1 lg:opacity-0'
                     : 'lg:max-w-48 lg:translate-x-0 lg:opacity-100'"
                 >
-                  Yard Operations
+                  {{ text('Operasional Yard', 'Yard Operations') }}
                 </span>
                 <ChevronDown
                   v-if="!isSidebarCollapsed"
@@ -575,7 +609,7 @@ onUnmounted(() => {
                     ? 'bg-[#FACC15] text-[#090909] shadow-sm hover:bg-[#FDE68A] hover:text-[#090909]'
                     : 'text-slate-300 hover:bg-white/[0.07] hover:text-white',
                 ]"
-                :title="isSidebarCollapsed ? item.label : undefined"
+                :title="isSidebarCollapsed ? getNavLabel(item.label) : undefined"
               >
                 <NuxtLink
                   :to="item.href"
@@ -590,7 +624,7 @@ onUnmounted(() => {
                       ? 'lg:max-w-0 lg:translate-x-1 lg:opacity-0'
                       : 'lg:max-w-48 lg:translate-x-0 lg:opacity-100'"
                   >
-                    {{ item.label }}
+                    {{ getNavLabel(item.label) }}
                   </span>
                 </NuxtLink>
               </Button>
@@ -607,7 +641,7 @@ onUnmounted(() => {
               <BookOpen class="size-4" />
             </span>
             <div class="min-w-0">
-              <h2 class="truncate text-xs font-semibold text-[#171717]">Guide Books</h2>
+              <h2 class="truncate text-xs font-semibold text-[#171717]">{{ text('Panduan', 'Guide Books') }}</h2>
             </div>
           </div>
         </div>
@@ -627,12 +661,12 @@ onUnmounted(() => {
                   size="icon"
                   class="size-9 shrink-0 rounded-xl"
                   :class="theme === 'dark' ? 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]' : 'text-slate-600 hover:bg-slate-100'"
-                  aria-label="Open navigation menu"
+                  :aria-label="text('Buka menu navigasi', 'Open navigation menu')"
                   @click="isMobileSidebarOpen = true"
                 >
                   <Menu class="size-4" />
                 </Button>
-                <NuxtLink :to="currentNav[0].href" aria-label="Entriva workspace home" class="flex min-w-0 items-center gap-2">
+                <NuxtLink :to="currentNav[0].href" :aria-label="text('Beranda ruang kerja Entriva', 'Entriva workspace home')" class="flex min-w-0 items-center gap-2">
                   <img
                     :src="theme === 'dark' ? '/img/entrivaputih.png' : '/img/entrivaputih.png'"
                     alt=""
@@ -648,9 +682,9 @@ onUnmounted(() => {
               </div>
 
               <div class="hidden min-w-0 lg:block">
-                <p class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ activeNavItem.label }} · {{ roleLabel }}</p>
+                <p class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ getNavLabel(activeNavItem.label) }} · {{ roleLabel }}</p>
                 <h1 class="mt-1 truncate text-xl font-semibold tracking-tight sm:text-2xl" :class="theme === 'dark' ? 'text-white' : 'text-[#171717]'">
-                  Welcome back, {{ accountLabel }}!
+                  {{ text(`Selamat datang kembali, ${accountLabel}!`, `Welcome back, ${accountLabel}!`) }}
                 </h1>
               </div>
             </div>
@@ -664,8 +698,8 @@ onUnmounted(() => {
                     size="icon"
                     class="relative size-9 rounded-xl"
                     :class="theme === 'dark' ? 'text-slate-300 hover:bg-white/[0.08]' : 'text-slate-600 hover:bg-slate-100'"
-                    :aria-label="unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'"
-                    title="Notifications"
+                    :aria-label="unreadCount ? text(`Notifikasi, ${unreadCount} belum dibaca`, `Notifications, ${unreadCount} unread`) : text('Notifikasi', 'Notifications')"
+                    :title="text('Notifikasi', 'Notifications')"
                   >
                     <Bell class="size-[18px]" />
                     <span
@@ -681,16 +715,16 @@ onUnmounted(() => {
                   class="w-80 max-h-[min(70vh,28rem)] overflow-y-auto"
                   :class="theme === 'dark' ? 'border-white/10 bg-[#11182a] text-slate-100' : 'border-slate-200 bg-white text-slate-900'"
                 >
-                  <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+                  <DropdownMenuLabel>{{ text('Notifikasi', 'Notifications') }}</DropdownMenuLabel>
                   <DropdownMenuItem v-if="unreadCount > 0" class="justify-end" @select="markAllNotificationsAsRead">
-                    Mark all as read
+                    {{ text('Tandai semua telah dibaca', 'Mark all as read') }}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator :class="theme === 'dark' ? 'bg-white/10' : 'bg-slate-100'" />
                   <p v-if="notificationError" role="alert" class="px-2 py-2 text-xs text-red-500">
                     {{ notificationError }}
                   </p>
                   <p v-else-if="notifications.length === 0" class="px-2 py-4 text-center text-sm text-muted-foreground">
-                    No vehicle check-ins yet.
+                    {{ text('Belum ada check-in kendaraan.', 'No vehicle check-ins yet.') }}
                   </p>
                   <DropdownMenuItem
                     v-for="notification in notifications"
@@ -701,7 +735,7 @@ onUnmounted(() => {
                   >
                     <div class="flex w-full flex-col gap-1">
                       <div class="flex items-center justify-between gap-2">
-                        <Badge variant="outline">New check-in</Badge>
+                        <Badge variant="outline">{{ text('Check-in baru', 'New check-in') }}</Badge>
                         <span v-if="!notification.isRead" class="size-2 rounded-full bg-[#FACC15]" />
                       </div>
                       <span class="font-medium">{{ notification.licensePlate }} · {{ notification.driverName }}</span>
@@ -711,6 +745,8 @@ onUnmounted(() => {
                 </DropdownMenuContent>
               </DropdownMenu>
 
+              <LanguageSwitch />
+
               <Button
                 variant="ghost"
                 size="icon"
@@ -718,8 +754,8 @@ onUnmounted(() => {
                 :class="theme === 'dark'
                   ? 'bg-white/[0.03] text-[#FDE68A] hover:bg-white/[0.08] hover:text-[#FACC15]'
                   : 'bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-950'"
-                :aria-label="theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
-                :title="theme === 'dark' ? 'Light mode' : 'Dark mode'"
+                :aria-label="theme === 'dark' ? text('Beralih ke mode terang', 'Switch to light mode') : text('Beralih ke mode gelap', 'Switch to dark mode')"
+                :title="theme === 'dark' ? text('Mode terang', 'Light mode') : text('Mode gelap', 'Dark mode')"
                 @click="toggleTheme"
               >
                 <Sun v-if="theme === 'dark'" class="size-4" />
@@ -764,7 +800,7 @@ onUnmounted(() => {
                   <DropdownMenuItem as-child>
                     <NuxtLink to="/account/editprofile" class="cursor-pointer">
                       <CircleUserRound class="mr-2 size-4" />
-                      Edit profile
+                      {{ text('Edit profil', 'Edit profile') }}
                     </NuxtLink>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator :class="theme === 'dark' ? 'bg-white/10' : 'bg-slate-100'" />
@@ -774,16 +810,16 @@ onUnmounted(() => {
                     @select="handleSignOut"
                   >
                     <LogOut class="mr-2 size-4" />
-                    Sign out
+                    {{ text('Keluar', 'Sign out') }}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
           </div>
           <div class="mt-5 lg:hidden">
-            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ activeNavItem.label }} · {{ roleLabel }}</p>
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ getNavLabel(activeNavItem.label) }} · {{ roleLabel }}</p>
             <h1 class="mt-1 text-xl font-semibold tracking-tight sm:text-2xl" :class="theme === 'dark' ? 'text-white' : 'text-[#171717]'">
-              Welcome back, {{ accountLabel }}!
+              {{ text(`Selamat datang kembali, ${accountLabel}!`, `Welcome back, ${accountLabel}!`) }}
             </h1>
           </div>
         </header>

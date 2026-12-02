@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import QueuePlantTransferAction from '@/components/logistics/QueuePlantTransferAction.vue'
 
 definePageMeta({ layout: 'dashboard' })
+const { language, text } = useAppLanguage()
 
 const pageSize = 20
 const yardPageSize = 10
@@ -99,11 +100,11 @@ function getErrorMessage(error: unknown) {
   if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
     return error.message
   }
-  return 'Data dashboard admin logistik gagal dimuat.'
+  return text('Data dashboard admin logistik gagal dimuat.', 'Failed to load the logistics admin dashboard.')
 }
 
 function formatArrivalTime(timestamp: string) {
-  return new Intl.DateTimeFormat('id-ID', {
+  return new Intl.DateTimeFormat(language.value === 'id' ? 'id-ID' : 'en-US', {
     dateStyle: 'short',
     timeStyle: 'short',
     timeZone: 'Asia/Jakarta',
@@ -111,12 +112,12 @@ function formatArrivalTime(timestamp: string) {
 }
 
 function formatCheckInTime(timestamp: string | null) {
-  if (!timestamp) return 'Waktu check-in tidak tersedia'
+  if (!timestamp) return text('Waktu check-in tidak tersedia', 'Check-in time unavailable')
 
   const date = new Date(timestamp)
-  if (Number.isNaN(date.getTime())) return 'Waktu check-in tidak tersedia'
+  if (Number.isNaN(date.getTime())) return text('Waktu check-in tidak tersedia', 'Check-in time unavailable')
 
-  return new Intl.DateTimeFormat('id-ID', {
+  return new Intl.DateTimeFormat(language.value === 'id' ? 'id-ID' : 'en-US', {
     dateStyle: 'short',
     timeStyle: 'short',
     timeZone: 'Asia/Jakarta',
@@ -147,7 +148,7 @@ async function loadDashboard() {
   try {
     const { data: authData, error: authError } = await supabase.auth.getUser()
     if (authError) throw authError
-    if (!authData.user) throw new Error('Sesi pengguna tidak ditemukan. Silakan masuk kembali.')
+    if (!authData.user) throw new Error(text('Sesi pengguna tidak ditemukan. Silakan masuk kembali.', 'User session not found. Please sign in again.'))
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
@@ -157,7 +158,7 @@ async function loadDashboard() {
 
     if (profileError) throw profileError
     if (typeof profile.plant_location !== 'string' || !profile.plant_location.trim()) {
-      throw new Error('Lokasi plant akun tidak ditemukan.')
+      throw new Error(text('Lokasi plant akun tidak ditemukan.', 'Plant location is missing from this account.'))
     }
 
     const currentPlant = profile.plant_location.trim()
@@ -208,7 +209,7 @@ async function loadDashboard() {
     if (dockQueueResult.error) throw dockQueueResult.error
     if (yardQueueResult.error) throw yardQueueResult.error
     if (queueResult.count === null || arrivalsResult.count === null || yardQueueResult.count === null) {
-      throw new Error('Jumlah antrean tidak tersedia.')
+      throw new Error(text('Jumlah antrean tidak tersedia.', 'Queue count is unavailable.'))
     }
 
     const lastPage = Math.max(Math.ceil(queueResult.count / pageSize), 1)
@@ -270,7 +271,7 @@ async function approveDriver(queue: PendingQueueRecord) {
   try {
     const { data: authData, error: authError } = await supabase.auth.getUser()
     if (authError) throw authError
-    if (!authData.user) throw new Error('Sesi pengguna tidak ditemukan. Silakan masuk kembali.')
+    if (!authData.user) throw new Error(text('Sesi pengguna tidak ditemukan. Silakan masuk kembali.', 'User session not found. Please sign in again.'))
 
     const { data: approverProfile, error: approverProfileError } = await supabase
       .from('profiles')
@@ -280,7 +281,7 @@ async function approveDriver(queue: PendingQueueRecord) {
 
     if (approverProfileError) throw approverProfileError
     if (typeof approverProfile.full_name !== 'string' || !approverProfile.full_name.trim()) {
-      throw new Error('Nama profil approver tidak ditemukan.')
+      throw new Error(text('Nama profil approver tidak ditemukan.', 'Approver profile name is missing.'))
     }
 
     const { data, error } = await supabase
@@ -298,9 +299,9 @@ async function approveDriver(queue: PendingQueueRecord) {
       .maybeSingle()
 
     if (error) throw error
-    if (!data) throw new Error('Pengajuan sudah diproses atau tidak ditemukan. Muat ulang antrean.')
+    if (!data) throw new Error(text('Pengajuan sudah diproses atau tidak ditemukan. Muat ulang antrean.', 'The request was already processed or could not be found. Refresh the queue.'))
 
-    showSuccess(`Pengajuan ${queue.queue_number} berhasil disetujui.`)
+    showSuccess(text(`Pengajuan ${queue.queue_number} berhasil disetujui.`, `Request ${queue.queue_number} was approved successfully.`))
     await loadDashboard()
   } catch (error) {
     console.error('Unable to approve logistics queue', error)
@@ -333,7 +334,7 @@ async function cancelDriver() {
   try {
     const { data: authData, error: authError } = await supabase.auth.getUser()
     if (authError) throw authError
-    if (!authData.user) throw new Error('Sesi pengguna tidak ditemukan. Silakan masuk kembali.')
+    if (!authData.user) throw new Error(text('Sesi pengguna tidak ditemukan. Silakan masuk kembali.', 'User session not found. Please sign in again.'))
 
     const { data, error } = await supabase
       .from('logistics_queues')
@@ -348,11 +349,11 @@ async function cancelDriver() {
       .maybeSingle()
 
     if (error) throw error
-    if (!data) throw new Error('Pengajuan sudah diproses atau tidak ditemukan. Muat ulang antrean.')
+    if (!data) throw new Error(text('Pengajuan sudah diproses atau tidak ditemukan. Muat ulang antrean.', 'The request was already processed or could not be found. Refresh the queue.'))
 
     isCancelDialogOpen.value = false
     queueToCancel.value = null
-    showSuccess(`Pengajuan ${queue.queue_number} berhasil dibatalkan.`)
+    showSuccess(text(`Pengajuan ${queue.queue_number} berhasil dibatalkan.`, `Request ${queue.queue_number} was cancelled successfully.`))
     await loadDashboard()
   } catch (error) {
     console.error('Unable to cancel logistics queue', error)
@@ -368,14 +369,14 @@ async function cancelDriver() {
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <p class="text-sm text-muted-foreground">
-          Logistics operations<span v-if="plantLocation"> · {{ plantLocation }}</span>
+          {{ text('Operasional logistik', 'Logistics operations') }}<span v-if="plantLocation"> · {{ plantLocation }}</span>
         </p>
-        <h1 class="text-3xl font-semibold tracking-tight">Driver approval queue</h1>
+        <h1 class="text-3xl font-semibold tracking-tight">{{ text('Antrean persetujuan sopir', 'Driver approval queue') }}</h1>
       </div>
       <Button variant="outline" :disabled="isRefreshing || processingQueueId !== null" @click="loadDashboard">
         <LoaderCircle v-if="isRefreshing" class="size-4 animate-spin" />
         <RefreshCw v-else class="size-4" />
-        Refresh data
+        {{ text('Muat ulang data', 'Refresh data') }}
       </Button>
     </div>
 
@@ -394,39 +395,39 @@ async function cancelDriver() {
       {{ queueActionError }}
     </p>
 
-    <section class="grid gap-4 md:grid-cols-3" aria-label="Logistics metrics">
+    <section class="grid gap-4 md:grid-cols-3" :aria-label="text('Metrik logistik', 'Logistics metrics')">
       <Card>
         <CardHeader>
-          <CardDescription>Menunggu persetujuan</CardDescription>
+          <CardDescription>{{ text('Menunggu persetujuan', 'Awaiting approval') }}</CardDescription>
           <CardTitle class="text-3xl">{{ isLoading || dashboardError ? '—' : pendingApprovals }}</CardTitle>
         </CardHeader>
         <CardContent class="pt-0">
           <p class="flex items-center gap-2 text-xs text-amber-500">
             <Clock3 class="size-3.5" />
-            Antrean yang perlu ditinjau
+            {{ text('Antrean yang perlu ditinjau', 'Queue requiring review') }}
           </p>
         </CardContent>
       </Card>
       <Card>
         <CardHeader>
-          <CardDescription>Okupansi dock</CardDescription>
+          <CardDescription>{{ text('Okupansi dock', 'Dock occupancy') }}</CardDescription>
           <CardTitle class="text-3xl">{{ isLoading || dashboardError ? '—' : `${dockOccupancy}%` }}</CardTitle>
         </CardHeader>
         <CardContent class="pt-0">
           <p class="text-xs text-muted-foreground">
-            {{ isLoading || dashboardError ? 'Memuat data dock...' : `${occupiedDockCount} dari ${docks.length} dock digunakan · ${availableDockCount} tersedia` }}
+            {{ isLoading || dashboardError ? text('Memuat data dock...', 'Loading dock data...') : text(`${occupiedDockCount} dari ${docks.length} dock digunakan · ${availableDockCount} tersedia`, `${occupiedDockCount} of ${docks.length} docks in use · ${availableDockCount} available`) }}
           </p>
         </CardContent>
       </Card>
       <Card>
         <CardHeader>
-          <CardDescription>Estimasi tiba hari ini</CardDescription>
+          <CardDescription>{{ text('Estimasi tiba hari ini', 'Estimated arrivals today') }}</CardDescription>
           <CardTitle class="text-3xl">{{ isLoading || dashboardError ? '—' : arrivalsToday }}</CardTitle>
         </CardHeader>
         <CardContent class="pt-0">
           <p class="flex items-center gap-2 text-xs text-emerald-600">
             <CheckCircle2 class="size-3.5" />
-            Berdasarkan estimasi supir (WIB)
+            {{ text('Berdasarkan estimasi sopir (WIB)', 'Based on driver estimates (WIB)') }}
           </p>
         </CardContent>
       </Card>
@@ -435,35 +436,35 @@ async function cancelDriver() {
     <section class="grid gap-6">
       <Card>
         <CardHeader>
-          <CardTitle>Pengajuan kendaraan</CardTitle>
-          <CardDescription>Permintaan akses yang menunggu persetujuan untuk plant ini.</CardDescription>
+          <CardTitle>{{ text('Pengajuan kendaraan', 'Vehicle requests') }}</CardTitle>
+          <CardDescription>{{ text('Permintaan akses yang menunggu persetujuan untuk plant ini.', 'Access requests awaiting approval for this plant.') }}</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Kendaraan</TableHead>
-                <TableHead>Vendor / muatan</TableHead>
-                <TableHead>Estimasi tiba (WIB)</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead class="text-right">Tindakan</TableHead>
+                <TableHead>{{ text('Kendaraan', 'Vehicle') }}</TableHead>
+                <TableHead>{{ text('Vendor / muatan', 'Vendor / cargo') }}</TableHead>
+                <TableHead>{{ text('Estimasi tiba (WIB)', 'Estimated arrival (WIB)') }}</TableHead>
+                <TableHead>{{ text('Status', 'Status') }}</TableHead>
+                <TableHead class="text-right">{{ text('Tindakan', 'Actions') }}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               <TableRow v-if="isLoading">
                 <TableCell colspan="5" class="py-8 text-center text-muted-foreground">
                   <LoaderCircle class="mr-2 inline size-4 animate-spin" />
-                  Memuat antrean...
+                  {{ text('Memuat antrean...', 'Loading queue...') }}
                 </TableCell>
               </TableRow>
               <TableRow v-else-if="dashboardError">
                 <TableCell colspan="5" class="py-8 text-center text-muted-foreground">
-                  Antrean tidak dapat ditampilkan.
+                  {{ text('Antrean tidak dapat ditampilkan.', 'Queue could not be displayed.') }}
                 </TableCell>
               </TableRow>
               <TableRow v-else-if="pendingQueues.length === 0">
                 <TableCell colspan="5" class="py-8 text-center text-muted-foreground">
-                  Tidak ada pengajuan kendaraan yang menunggu.
+                  {{ text('Tidak ada pengajuan kendaraan yang menunggu.', 'There are no vehicle requests awaiting approval.') }}
                 </TableCell>
               </TableRow>
               <TableRow v-for="driver in pendingQueues" v-else :key="driver.id">
@@ -472,13 +473,13 @@ async function cancelDriver() {
                   <span class="text-xs text-muted-foreground">{{ driver.driver_name }} · {{ driver.queue_number }}</span>
                 </TableCell>
                 <TableCell>
-                  <span class="block">{{ driver.vendor?.name ?? 'Vendor tidak tersedia' }}</span>
+                  <span class="block">{{ driver.vendor?.name ?? text('Vendor tidak tersedia', 'Vendor unavailable') }}</span>
                   <span class="text-xs text-muted-foreground">{{ driver.cargo_type }}</span>
                 </TableCell>
                 <TableCell>
-                  {{ driver.estimated_arrival_at ? formatArrivalTime(driver.estimated_arrival_at) : 'Belum diisi' }}
+                  {{ driver.estimated_arrival_at ? formatArrivalTime(driver.estimated_arrival_at) : text('Belum diisi', 'Not provided') }}
                 </TableCell>
-                <TableCell><Badge variant="outline">Menunggu persetujuan</Badge></TableCell>
+                <TableCell><Badge variant="outline">{{ text('Menunggu persetujuan', 'Awaiting approval') }}</Badge></TableCell>
                 <TableCell>
                   <div class="flex justify-end gap-2">
                   <Button
@@ -488,7 +489,7 @@ async function cancelDriver() {
                   >
                     <LoaderCircle v-if="processingQueueId === driver.id" class="size-4 animate-spin" />
                     <Check v-else class="size-4" />
-                    {{ processingQueueId === driver.id ? 'Memproses' : 'Setujui' }}
+                    {{ processingQueueId === driver.id ? text('Memproses', 'Processing') : text('Setujui', 'Approve') }}
                   </Button>
                   <Button
                     variant="destructive"
@@ -496,7 +497,7 @@ async function cancelDriver() {
                     :disabled="isRefreshing || processingQueueId !== null"
                     @click="requestCancel(driver)"
                   >
-                    Cancel
+                    {{ text('Batalkan', 'Cancel') }}
                   </Button>
                   </div>
                 </TableCell>
@@ -508,8 +509,7 @@ async function cancelDriver() {
             class="flex flex-wrap items-center justify-between gap-3 border-t pt-4"
           >
             <p class="text-sm text-muted-foreground">
-              Menampilkan {{ (pageNumber - 1) * pageSize + 1 }}–{{ Math.min(pageNumber * pageSize, pendingApprovals) }}
-              dari {{ pendingApprovals }} pengajuan
+              {{ text(`Menampilkan ${(pageNumber - 1) * pageSize + 1}–${Math.min(pageNumber * pageSize, pendingApprovals)} dari ${pendingApprovals} pengajuan`, `Showing ${(pageNumber - 1) * pageSize + 1}–${Math.min(pageNumber * pageSize, pendingApprovals)} of ${pendingApprovals} requests`) }}
             </p>
             <div class="flex gap-2">
               <Button
@@ -518,7 +518,7 @@ async function cancelDriver() {
                 :disabled="isRefreshing || pageNumber <= 1"
                 @click="changePage(pageNumber - 1)"
               >
-                Sebelumnya
+                {{ text('Sebelumnya', 'Previous') }}
               </Button>
               <Button
                 variant="outline"
@@ -526,7 +526,7 @@ async function cancelDriver() {
                 :disabled="isRefreshing || pageNumber >= pageCount"
                 @click="changePage(pageNumber + 1)"
               >
-                Berikutnya
+                {{ text('Berikutnya', 'Next') }}
               </Button>
             </div>
           </div>
@@ -537,39 +537,39 @@ async function cancelDriver() {
         <CardHeader>
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <CardTitle>Antrean kendaraan di yard</CardTitle>
+              <CardTitle>{{ text('Antrean kendaraan di yard', 'Vehicles waiting in the yard') }}</CardTitle>
               <CardDescription class="mt-1">
-                Alih plant tersedia sebelum kendaraan dipanggil ke dock. Waktu check-in tetap menjaga urutan FIFO.
+                {{ text('Alih plant tersedia sebelum kendaraan dipanggil ke dock. Waktu check-in tetap menjaga urutan FIFO.', 'Vehicles can be transferred to another plant before being called to a dock. Original check-in time preserves FIFO order.') }}
               </CardDescription>
             </div>
-            <Badge variant="secondary">{{ yardQueueCount }} kendaraan</Badge>
+            <Badge variant="secondary">{{ yardQueueCount }} {{ text('kendaraan', 'vehicles') }}</Badge>
           </div>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Antrean / kendaraan</TableHead>
-                <TableHead>Pengemudi / vendor</TableHead>
+                <TableHead>{{ text('Antrean / kendaraan', 'Queue / vehicle') }}</TableHead>
+                <TableHead>{{ text('Sopir / vendor', 'Driver / vendor') }}</TableHead>
                 <TableHead>Check-in (WIB)</TableHead>
-                <TableHead class="text-right">Tindakan</TableHead>
+                <TableHead class="text-right">{{ text('Tindakan', 'Actions') }}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               <TableRow v-if="isLoading">
                 <TableCell colspan="4" class="py-8 text-center text-muted-foreground">
                   <LoaderCircle class="mr-2 inline size-4 animate-spin" />
-                  Memuat kendaraan di yard...
+                  {{ text('Memuat kendaraan di yard...', 'Loading vehicles in the yard...') }}
                 </TableCell>
               </TableRow>
               <TableRow v-else-if="dashboardError">
                 <TableCell colspan="4" class="py-8 text-center text-muted-foreground">
-                  Antrean yard tidak dapat ditampilkan.
+                  {{ text('Antrean yard tidak dapat ditampilkan.', 'Yard queue could not be displayed.') }}
                 </TableCell>
               </TableRow>
               <TableRow v-else-if="yardQueues.length === 0">
                 <TableCell colspan="4" class="py-8 text-center text-muted-foreground">
-                  Tidak ada kendaraan yang menunggu di yard.
+                  {{ text('Tidak ada kendaraan yang menunggu di yard.', 'No vehicles are waiting in the yard.') }}
                 </TableCell>
               </TableRow>
               <TableRow v-for="queue in yardQueues" v-else :key="queue.id">
@@ -579,7 +579,7 @@ async function cancelDriver() {
                 </TableCell>
                 <TableCell>
                   <span class="block">{{ queue.driver_name }}</span>
-                  <span class="text-xs text-muted-foreground">{{ queue.vendor?.name ?? 'Vendor tidak tersedia' }}</span>
+                  <span class="text-xs text-muted-foreground">{{ queue.vendor?.name ?? text('Vendor tidak tersedia', 'Vendor unavailable') }}</span>
                 </TableCell>
                 <TableCell>{{ formatCheckInTime(queue.checked_in_at) }}</TableCell>
                 <TableCell>
@@ -601,8 +601,7 @@ async function cancelDriver() {
             class="flex flex-wrap items-center justify-between gap-3 border-t pt-4"
           >
             <p class="text-sm text-muted-foreground">
-              Menampilkan {{ (yardPageNumber - 1) * yardPageSize + 1 }}–{{ Math.min(yardPageNumber * yardPageSize, yardQueueCount) }}
-              dari {{ yardQueueCount }} kendaraan
+              {{ text(`Menampilkan ${(yardPageNumber - 1) * yardPageSize + 1}–${Math.min(yardPageNumber * yardPageSize, yardQueueCount)} dari ${yardQueueCount} kendaraan`, `Showing ${(yardPageNumber - 1) * yardPageSize + 1}–${Math.min(yardPageNumber * yardPageSize, yardQueueCount)} of ${yardQueueCount} vehicles`) }}
             </p>
             <div class="flex gap-2">
               <Button
@@ -611,7 +610,7 @@ async function cancelDriver() {
                 :disabled="isRefreshing || yardPageNumber <= 1"
                 @click="changeYardPage(yardPageNumber - 1)"
               >
-                Sebelumnya
+                {{ text('Sebelumnya', 'Previous') }}
               </Button>
               <Button
                 variant="outline"
@@ -619,7 +618,7 @@ async function cancelDriver() {
                 :disabled="isRefreshing || yardPageNumber >= yardPageCount"
                 @click="changeYardPage(yardPageNumber + 1)"
               >
-                Berikutnya
+                {{ text('Berikutnya', 'Next') }}
               </Button>
             </div>
           </div>
@@ -631,10 +630,9 @@ async function cancelDriver() {
     <Dialog :open="isCancelDialogOpen" @update:open="handleCancelDialogOpenChange">
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Batalkan pengajuan kendaraan?</DialogTitle>
+          <DialogTitle>{{ text('Batalkan pengajuan kendaraan?', 'Cancel vehicle request?') }}</DialogTitle>
           <DialogDescription>
-            Pengajuan {{ queueToCancel?.queue_number }} untuk kendaraan {{ queueToCancel?.license_plate }}
-            akan dipindahkan ke status dibatalkan.
+            {{ text(`Pengajuan ${queueToCancel?.queue_number} untuk kendaraan ${queueToCancel?.license_plate} akan dipindahkan ke status dibatalkan.`, `Request ${queueToCancel?.queue_number} for vehicle ${queueToCancel?.license_plate} will be marked as cancelled.`) }}
           </DialogDescription>
         </DialogHeader>
         <p
@@ -650,7 +648,7 @@ async function cancelDriver() {
             :disabled="processingQueueId !== null"
             @click="handleCancelDialogOpenChange(false)"
           >
-            Kembali
+            {{ text('Kembali', 'Back') }}
           </Button>
           <Button
             variant="destructive"
@@ -658,7 +656,7 @@ async function cancelDriver() {
             @click="cancelDriver"
           >
             <LoaderCircle v-if="processingQueueId === queueToCancel?.id" class="size-4 animate-spin" />
-            {{ processingQueueId === queueToCancel?.id ? 'Membatalkan...' : 'Ya, batalkan' }}
+            {{ processingQueueId === queueToCancel?.id ? text('Membatalkan...', 'Cancelling...') : text('Ya, batalkan', 'Yes, cancel') }}
           </Button>
         </DialogFooter>
       </DialogContent>

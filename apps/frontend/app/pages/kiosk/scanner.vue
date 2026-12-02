@@ -95,6 +95,7 @@ type ScanRpcResult = {
 
 const supabase = useSupabaseClient()
 const route = useRoute()
+const { language, text } = useAppLanguage()
 const scanInput = ref<HTMLInputElement | null>(null)
 const activeConfig = ref<KioskConfig | null>(null)
 const gateNodes = ref<GateNode[]>([])
@@ -146,7 +147,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function getErrorMessage(error: unknown) {
   if (error instanceof Error) return error.message
   if (isRecord(error) && typeof error.message === 'string') return error.message
-  return 'Terjadi kesalahan. Silakan coba kembali.'
+  return text('Terjadi kesalahan. Silakan coba kembali.', 'Something went wrong. Please try again.')
 }
 
 function getQueryValue(value: unknown) {
@@ -260,7 +261,7 @@ async function loadGateNodes() {
     }
 
     if (queryWasProvided) {
-      setupError.value = 'Parameter plant atau node_id tidak valid. Pilih pos gate yang aktif.'
+      setupError.value = text('Parameter plant atau node_id tidak valid. Pilih pos gate yang aktif.', 'The plant or node_id parameter is invalid. Select an active gate post.')
     }
 
     if (isPlantLocation(queryPlant)) setupPlant.value = queryPlant
@@ -278,13 +279,13 @@ function saveGateSetup() {
   setupError.value = ''
 
   if (!isPlantLocation(setupPlant.value)) {
-    setupError.value = 'Pilih plant lokasi pos terlebih dahulu.'
+    setupError.value = text('Pilih plant lokasi pos terlebih dahulu.', 'Select the plant for this post first.')
     return
   }
 
   const gate = availableGates.value.find(node => node.id === selectedGateNodeId.value)
   if (!gate) {
-    setupError.value = 'Pilih node gerbang aktif untuk plant ini.'
+    setupError.value = text('Pilih node gerbang aktif untuk plant ini.', 'Select an active gate node for this plant.')
     return
   }
 
@@ -313,28 +314,40 @@ function showFeedback(kind: FeedbackKind, title: string, message: string) {
 }
 
 function rejectionMessage(status: string) {
-  if (status === 'pending') return 'Antrean belum disetujui Admin Logistik'
+  if (status === 'pending') return text('Antrean belum disetujui Admin Logistik', 'The queue has not been approved by Logistics Admin')
   if (['waiting_in_yard', 'called_to_dock', 'unloading'].includes(status)) {
-    return 'Akses keluar ditolak: Proses bongkar muat belum diselesaikan Operator Yard'
+    return text('Akses keluar ditolak: Proses bongkar muat belum diselesaikan Operator Yard', 'Exit denied: unloading has not been completed by the Yard Operator')
   }
   if (status === 'checked_out' || status === 'cancelled') {
-    return 'Tiket QR sudah tidak berlaku / sudah Check-Out'
+    return text('Tiket QR sudah tidak berlaku / sudah Check-Out', 'This QR ticket is no longer valid or has already been checked out')
   }
-  return 'Status tiket berubah. Periksa kembali antrean bersama Admin Logistik.'
+  return text('Status tiket berubah. Periksa kembali antrean bersama Admin Logistik.', 'The ticket status has changed. Check the queue with Logistics Admin.')
 }
 
 function statusLabel(status: string) {
-  const labels: Record<string, string> = {
-    pending: 'Menunggu persetujuan',
-    approved: 'Disetujui',
-    waiting_in_yard: 'Menunggu di yard',
-    called_to_dock: 'Dipanggil ke dock',
-    unloading: 'Bongkar muat',
-    completed: 'Selesai bongkar',
-    checked_out: 'Sudah keluar',
-    cancelled: 'Dibatalkan',
+  const labels: Record<string, [string, string]> = {
+    pending: ['Menunggu persetujuan', 'Awaiting approval'],
+    approved: ['Disetujui', 'Approved'],
+    waiting_in_yard: ['Menunggu di yard', 'Waiting in yard'],
+    called_to_dock: ['Dipanggil ke dock', 'Called to dock'],
+    unloading: ['Bongkar muat', 'Unloading'],
+    completed: ['Selesai bongkar', 'Unloading complete'],
+    checked_out: ['Sudah keluar', 'Checked out'],
+    cancelled: ['Dibatalkan', 'Cancelled'],
   }
-  return labels[status] ?? status
+  const label = labels[status]
+  return label ? text(...label) : status
+}
+
+function scanBadgeLabel(badge: ScanBadge) {
+  const labels: Record<ScanBadge, [string, string]> = {
+    'CHECK-IN': ['CHECK-IN', 'CHECK-IN'],
+    'ALIH PLANT': ['ALIH PLANT', 'PLANT TRANSFER'],
+    'EXIT TRANSFER': ['IZIN TRANSFER', 'TRANSFER EXIT'],
+    'CHECK-OUT': ['CHECK-OUT', 'CHECK-OUT'],
+    DITOLAK: ['DITOLAK', 'REJECTED'],
+  }
+  return text(...labels[badge])
 }
 
 function getRpcResult(value: unknown): ScanRpcResult | null {
@@ -382,7 +395,7 @@ async function processScan() {
 
   try {
     if (!activeConfig.value || !activeGate.value) {
-      throw new Error('Pos gate belum dikonfigurasi atau sudah tidak aktif.')
+      throw new Error(text('Pos gate belum dikonfigurasi atau sudah tidak aktif.', 'The gate post is not configured or is no longer active.'))
     }
 
     const { data, error } = await supabase
@@ -395,7 +408,7 @@ async function processScan() {
 
     const queue = data as QueueRecord | null
     if (!queue) {
-      showFeedback('error', 'QR tidak ditemukan', `Nomor antrean ${queueNumber} tidak terdaftar.`)
+      showFeedback('error', text('QR tidak ditemukan', 'QR code not found'), text(`Nomor antrean ${queueNumber} tidak terdaftar.`, `Queue number ${queueNumber} is not registered.`))
       recordOutcome('DITOLAK')
       return
     }
@@ -403,25 +416,25 @@ async function processScan() {
     scanDetails.value = queue
 
     if (queue.status === 'pending') {
-      showFeedback('error', 'Antrean belum disetujui', rejectionMessage(queue.status))
+      showFeedback('error', text('Antrean belum disetujui', 'Queue not approved'), rejectionMessage(queue.status))
       recordOutcome('DITOLAK')
       return
     }
 
     if (['waiting_in_yard', 'called_to_dock', 'unloading'].includes(queue.status)) {
-      showFeedback('error', 'Akses keluar ditolak', rejectionMessage(queue.status))
+      showFeedback('error', text('Akses keluar ditolak', 'Exit access denied'), rejectionMessage(queue.status))
       recordOutcome('DITOLAK')
       return
     }
 
     if (queue.status === 'checked_out' || queue.status === 'cancelled') {
-      showFeedback('error', 'Tiket tidak berlaku', rejectionMessage(queue.status))
+      showFeedback('error', text('Tiket tidak berlaku', 'Ticket is invalid'), rejectionMessage(queue.status))
       recordOutcome('DITOLAK')
       return
     }
 
     if (queue.status !== 'approved' && queue.status !== 'completed') {
-      showFeedback('error', 'Scan ditolak', rejectionMessage(queue.status))
+      showFeedback('error', text('Scan ditolak', 'Scan rejected'), rejectionMessage(queue.status))
       recordOutcome('DITOLAK')
       return
     }
@@ -437,7 +450,7 @@ async function processScan() {
     if (rpcError) throw rpcError
 
     const result = getRpcResult(rpcData)
-    if (!result) throw new Error('Respons pemrosesan scan dari server tidak valid.')
+    if (!result) throw new Error(text('Respons pemrosesan scan dari server tidak valid.', 'The server returned an invalid scan response.'))
 
     if (result.outcome === 'check_in') {
       scanDetails.value = {
@@ -447,8 +460,8 @@ async function processScan() {
       }
       showFeedback(
         'success',
-        'Check-In Berhasil',
-        `Kendaraan masuk ke ${activeConfig.value.plant_location} melalui ${activeGate.value.name}.`,
+        text('Check-In Berhasil', 'Check-in successful'),
+        text(`Kendaraan masuk ke ${activeConfig.value.plant_location} melalui ${activeGate.value.name}.`, `Vehicle entered ${activeConfig.value.plant_location} through ${activeGate.value.name}.`),
       )
       recordOutcome('CHECK-IN')
       return
@@ -464,8 +477,11 @@ async function processScan() {
       }
       showFeedback(
         'warning',
-        'Check-In Berhasil (Alih Plant)',
-        `Tiket dari ${sourcePlant} dialihkan otomatis masuk ke ${activeConfig.value.plant_location} melalui ${activeGate.value.name}`,
+        text('Check-In Berhasil (Alih Plant)', 'Check-in successful (plant transfer)'),
+        text(
+          `Tiket dari ${sourcePlant} dialihkan otomatis masuk ke ${activeConfig.value.plant_location} melalui ${activeGate.value.name}`,
+          `Ticket from ${sourcePlant} was automatically redirected to ${activeConfig.value.plant_location} through ${activeGate.value.name}.`,
+        ),
       )
       recordOutcome('ALIH PLANT')
       return
@@ -475,8 +491,8 @@ async function processScan() {
       const targetPlant = result.target_plant ?? queue.plant_location
       showFeedback(
         'info',
-        'Izin Keluar Transfer Plant',
-        `Silakan menuju gerbang ${targetPlant}`,
+        text('Izin Keluar Transfer Plant', 'Plant transfer exit approved'),
+        text(`Silakan menuju gerbang ${targetPlant}`, `Please proceed to gate ${targetPlant}`),
       )
       recordOutcome('EXIT TRANSFER')
       return
@@ -486,27 +502,27 @@ async function processScan() {
       scanDetails.value = { ...queue, status: 'checked_out' }
       showFeedback(
         'info',
-        'Check-Out Berhasil',
-        'Kendaraan telah selesai dan keluar dari area pabrik',
+        text('Check-Out Berhasil', 'Check-out successful'),
+        text('Kendaraan telah selesai dan keluar dari area pabrik', 'The vehicle has completed unloading and exited the plant.'),
       )
       recordOutcome('CHECK-OUT')
       return
     }
 
     if (result.outcome === 'not_found') {
-      showFeedback('error', 'QR tidak ditemukan', `Nomor antrean ${queueNumber} tidak terdaftar.`)
+      showFeedback('error', text('QR tidak ditemukan', 'QR code not found'), text(`Nomor antrean ${queueNumber} tidak terdaftar.`, `Queue number ${queueNumber} is not registered.`))
       recordOutcome('DITOLAK')
       return
     }
 
     const status = result.queue_status ?? queue.status
     scanDetails.value = { ...queue, status }
-    showFeedback('error', 'Scan ditolak', rejectionMessage(status))
+    showFeedback('error', text('Scan ditolak', 'Scan rejected'), rejectionMessage(status))
     recordOutcome('DITOLAK')
   } catch (error) {
     console.error('Unable to process kiosk queue scan', error)
     recordOutcome('DITOLAK')
-    showFeedback('error', 'Scan gagal diproses', getErrorMessage(error))
+    showFeedback('error', text('Scan gagal diproses', 'Scan could not be processed'), getErrorMessage(error))
   } finally {
     scanValue.value = ''
     isProcessingScan.value = false
@@ -522,7 +538,7 @@ function openChangeGateDialog() {
 
 function confirmChangeGate() {
   if (pinValue.value !== changeGatePin) {
-    pinError.value = 'PIN tidak sesuai. Pos gate tidak diubah.'
+    pinError.value = text('PIN tidak sesuai. Pos gate tidak diubah.', 'Incorrect PIN. The gate post was not changed.')
     return
   }
 
@@ -535,7 +551,7 @@ function confirmChangeGate() {
 }
 
 function formatScanTime(value: string) {
-  return new Date(value).toLocaleTimeString('id-ID', {
+  return new Date(value).toLocaleTimeString(language.value === 'id' ? 'id-ID' : 'en-US', {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -579,15 +595,16 @@ onMounted(() => {
             </div>
 
             <div class="flex flex-col gap-2 sm:items-end">
+              <LanguageSwitch class="self-end" />
               <Badge
                 v-if="activeConfig && activeGate"
                 class="w-fit max-w-full gap-1.5 border bg-zinc-950/65 px-3 py-1.5 text-left text-xs leading-5 text-white backdrop-blur-md"
               >
                 <ShieldCheck class="size-3.5 shrink-0" />
-                <span>POS AKTIF: {{ activeConfig.plant_location }} — {{ activeGate.name }}</span>
+                <span>{{ text(`POS AKTIF: ${activeConfig.plant_location} — ${activeGate.name}`, `ACTIVE POST: ${activeConfig.plant_location} — ${activeGate.name}`) }}</span>
               </Badge>
               <Badge v-else variant="outline" class="w-fit border-zinc-500/50 bg-zinc-950/50 px-3 py-1.5 text-xs text-zinc-200 backdrop-blur-md">
-                POS BELUM DIATUR
+                {{ text('POS BELUM DIATUR', 'POST NOT CONFIGURED') }}
               </Badge>
               <Button
                 v-if="activeConfig"
@@ -597,14 +614,14 @@ onMounted(() => {
                 @click="openChangeGateDialog"
               >
                 <LockKeyhole class="size-3.5" />
-                Ganti Pos Gate
+                {{ text('Ganti Pos Gate', 'Change gate post') }}
               </Button>
             </div>
           </div>
 
           <div class="max-w-2xl">
             <h1 class="text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
-              Gate <span class="text-amber-300">Scanner</span>
+              {{ text('Pemindai', 'Gate') }} <span class="text-amber-300">{{ text('Gerbang', 'Scanner') }}</span>
             </h1>
           </div>
         </div>
@@ -615,7 +632,7 @@ onMounted(() => {
         role="alert"
         class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900"
       >
-        Node gerbang gagal dimuat: {{ gateLoadError }}
+        {{ text('Node gerbang gagal dimuat:', 'Failed to load gate nodes:') }} {{ gateLoadError }}
       </div>
 
       <section v-if="!activeConfig" class="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)] lg:gap-6">
@@ -624,21 +641,21 @@ onMounted(() => {
             <div class="flex size-11 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-700">
               <DoorOpen class="size-5" />
             </div>
-            <CardTitle class="text-xl font-semibold text-zinc-950 sm:text-2xl">Atur Identitas Pos Gate</CardTitle>
+            <CardTitle class="text-xl font-semibold text-zinc-950 sm:text-2xl">{{ text('Atur Identitas Pos Gate', 'Set Up Gate Post') }}</CardTitle>
             <CardDescription class="text-zinc-600">
-              Pilih plant dan node gerbang aktif untuk perangkat kiosk ini. Pengaturan disimpan pada perangkat.
+              {{ text('Pilih plant dan node gerbang aktif untuk perangkat kiosk ini. Pengaturan disimpan pada perangkat.', 'Choose the plant and active gate node for this kiosk. Settings are saved on this device.') }}
             </CardDescription>
           </CardHeader>
           <CardContent class="px-5 pb-6 sm:px-7">
             <form class="space-y-5" @submit.prevent="saveGateSetup">
               <div class="space-y-2">
-                <Label for="setup-plant" class="text-zinc-700">Plant lokasi pos</Label>
+                <Label for="setup-plant" class="text-zinc-700">{{ text('Plant lokasi pos', 'Post plant location') }}</Label>
                 <Select
                   v-model="setupPlant"
                   @update:model-value="selectedGateNodeId = ''"
                 >
                   <SelectTrigger id="setup-plant" class="w-full border-zinc-300 bg-white text-zinc-900">
-                    <SelectValue placeholder="Pilih plant" />
+                    <SelectValue :placeholder="text('Pilih plant', 'Select a plant')" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem v-for="plant in plantOptions" :key="plant" :value="plant">
@@ -649,10 +666,10 @@ onMounted(() => {
               </div>
 
               <div class="space-y-2">
-                <Label for="setup-gate" class="text-zinc-700">Node gerbang aktif</Label>
+                <Label for="setup-gate" class="text-zinc-700">{{ text('Node gerbang aktif', 'Active gate node') }}</Label>
                 <Select v-model="selectedGateNodeId" :disabled="isLoadingGates || availableGates.length === 0">
                   <SelectTrigger id="setup-gate" class="w-full border-zinc-300 bg-white text-zinc-900">
-                    <SelectValue :placeholder="isLoadingGates ? 'Memuat gerbang...' : 'Pilih node gerbang'" />
+                    <SelectValue :placeholder="isLoadingGates ? text('Memuat gerbang...', 'Loading gates...') : text('Pilih node gerbang', 'Select a gate node')" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem v-for="gate in availableGates" :key="gate.id" :value="gate.id">
@@ -661,7 +678,7 @@ onMounted(() => {
                   </SelectContent>
                 </Select>
                 <p v-if="!isLoadingGates && availableGates.length === 0" class="text-xs text-amber-700">
-                  Tidak ada node gerbang aktif untuk {{ setupPlant }}.
+                  {{ text(`Tidak ada node gerbang aktif untuk ${setupPlant}.`, `No active gate nodes for ${setupPlant}.`) }}
                 </p>
               </div>
 
@@ -674,7 +691,7 @@ onMounted(() => {
                 class="h-11 w-full rounded-xl bg-amber-300 font-semibold text-zinc-950 shadow-lg shadow-amber-950/20 hover:bg-amber-200"
                 :disabled="isLoadingGates || Boolean(gateLoadError)"
               >
-                Simpan Identitas Pos
+                {{ text('Simpan Identitas Pos', 'Save Post Settings') }}
               </Button>
             </form>
           </CardContent>
@@ -686,10 +703,10 @@ onMounted(() => {
               <Truck class="size-5" />
             </div>
             <CardTitle class="text-lg text-zinc-950">
-              Satu QR, seluruh perjalanan
+              {{ text('Satu QR, seluruh perjalanan', 'One QR code, the entire journey') }}
             </CardTitle>
             <CardDescription class="leading-6 text-zinc-600">
-              Barcode antrean yang sama digunakan untuk check-in, izin keluar transfer plant, dan check-out setelah proses bongkar selesai.
+              {{ text('Barcode antrean yang sama digunakan untuk check-in, izin keluar transfer plant, dan check-out setelah proses bongkar selesai.', 'The same queue barcode is used for check-in, plant transfer exit, and check-out after unloading is complete.') }}
             </CardDescription>
           </CardHeader>
           <CardContent class="px-5 pb-6 sm:px-6">
@@ -700,8 +717,8 @@ onMounted(() => {
                   <span class="mt-1 h-full w-px bg-zinc-200" />
                 </div>
                 <div class="pb-2">
-                  <p class="font-medium text-zinc-900">Check-in di gerbang</p>
-                  <p class="mt-1 text-xs leading-5 text-zinc-500">Tiket disetujui dan kendaraan masuk ke area plant.</p>
+                  <p class="font-medium text-zinc-900">{{ text('Check-in di gerbang', 'Gate check-in') }}</p>
+                  <p class="mt-1 text-xs leading-5 text-zinc-500">{{ text('Tiket disetujui dan kendaraan masuk ke area plant.', 'Once approved, the vehicle enters the plant.') }}</p>
                 </div>
               </div>
               <div class="flex gap-3 pb-4">
@@ -710,15 +727,15 @@ onMounted(() => {
                   <span class="mt-1 h-full w-px bg-zinc-200" />
                 </div>
                 <div class="pb-2">
-                  <p class="font-medium text-zinc-900">Transfer antar-plant</p>
-                  <p class="mt-1 text-xs leading-5 text-zinc-500">Gunakan barcode yang sama untuk izin keluar menuju plant tujuan.</p>
+                  <p class="font-medium text-zinc-900">{{ text('Transfer antar-plant', 'Inter-plant transfer') }}</p>
+                  <p class="mt-1 text-xs leading-5 text-zinc-500">{{ text('Gunakan barcode yang sama untuk izin keluar menuju plant tujuan.', 'Use the same barcode to get exit approval for the destination plant.') }}</p>
                 </div>
               </div>
               <div class="flex gap-3">
                 <Badge variant="outline" class="size-8 shrink-0 rounded-full border-blue-200 bg-blue-50 p-0 text-xs font-bold text-blue-700">03</Badge>
                 <div>
-                  <p class="font-medium text-zinc-900">Check-out setelah bongkar</p>
-                  <p class="mt-1 text-xs leading-5 text-zinc-500">Kendaraan keluar setelah status bongkar dinyatakan selesai.</p>
+                  <p class="font-medium text-zinc-900">{{ text('Check-out setelah bongkar', 'Check-out after unloading') }}</p>
+                  <p class="mt-1 text-xs leading-5 text-zinc-500">{{ text('Kendaraan keluar setelah status bongkar dinyatakan selesai.', 'The vehicle exits once unloading is marked complete.') }}</p>
                 </div>
               </div>
             </div>
@@ -736,18 +753,18 @@ onMounted(() => {
                     <ScanLine class="size-5" />
                   </div>
                   <div>
-                    <CardTitle class="mt-1 text-lg text-zinc-950 sm:text-xl">Pindai Barcode</CardTitle>
+                    <CardTitle class="mt-1 text-lg text-zinc-950 sm:text-xl">{{ text('Pindai Barcode', 'Scan Barcode') }}</CardTitle>
                   </div>
                 </div>
               </div>
               <CardDescription class="max-w-2xl leading-6 text-zinc-600">
-                Arahkan scanner ke barcode tiket logistik. Handheld scanner akan otomatis mengirim nomor antrean saat menekan Enter.
+                {{ text('Arahkan scanner ke barcode tiket logistik. Handheld scanner akan otomatis mengirim nomor antrean saat menekan Enter.', 'Point the scanner at the logistics ticket barcode. The handheld scanner submits the queue number when you press Enter.') }}
               </CardDescription>
             </CardHeader>
             <CardContent class="px-5 pb-6 sm:px-7 sm:pb-7">
               <form class="space-y-3" @submit.prevent="processScan">
                 <div class="space-y-2">
-                  <Label for="queue-number" class="text-xs font-medium text-zinc-600">NOMOR ANTREAN / QR CODE</Label>
+                  <Label for="queue-number" class="text-xs font-medium text-zinc-600">{{ text('NOMOR ANTREAN / QR CODE', 'QUEUE NUMBER / QR CODE') }}</Label>
                   <input
                     id="queue-number"
                     ref="scanInput"
@@ -757,7 +774,7 @@ onMounted(() => {
                     autocapitalize="characters"
                     spellcheck="false"
                     autofocus
-                    placeholder="Pindai atau ketik nomor barcode"
+                    :placeholder="text('Pindai atau ketik nomor barcode', 'Scan or enter the barcode number')"
                     class="h-16 w-full rounded-xl border border-zinc-300 bg-white px-4 font-mono text-lg tracking-wide text-zinc-950 shadow-inner shadow-zinc-900/5 outline-none transition placeholder:text-sm placeholder:tracking-normal placeholder:text-zinc-400 focus-visible:border-amber-400 focus-visible:ring-4 focus-visible:ring-amber-300/20 sm:text-xl"
                     :disabled="isProcessingScan"
                     @keydown.enter.prevent="processScan"
@@ -771,7 +788,7 @@ onMounted(() => {
                   >
                     <LoaderCircle v-if="isProcessingScan" class="size-4 animate-spin" />
                     <ScanLine v-else class="size-4" />
-                    {{ isProcessingScan ? 'Memproses...' : 'Proses Scan' }}
+                    {{ isProcessingScan ? text('Memproses...', 'Processing...') : text('Proses Scan', 'Process Scan') }}
                   </Button>
                 </div>
               </form>
@@ -788,9 +805,9 @@ onMounted(() => {
                   POS GATE
                 </Badge>
               </div>
-              <CardTitle class="text-lg text-zinc-950">Alur validasi tiket</CardTitle>
+              <CardTitle class="text-lg text-zinc-950">{{ text('Alur validasi tiket', 'Ticket validation flow') }}</CardTitle>
               <CardDescription class="text-zinc-600">
-                Status antrean menentukan akses kendaraan.
+                {{ text('Status antrean menentukan akses kendaraan.', 'Queue status determines vehicle access.') }}
               </CardDescription>
             </CardHeader>
             <CardContent class="space-y-2 px-5 pb-6 sm:px-6">
@@ -798,25 +815,25 @@ onMounted(() => {
                 <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-300">
                   <BadgeCheck class="size-4" />
                 </span>
-                <span class="min-w-0 flex-1 text-sm text-zinc-700">Tiket disetujui</span>
-                <Badge class="border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800">MASUK</Badge>
+                <span class="min-w-0 flex-1 text-sm text-zinc-700">{{ text('Tiket disetujui', 'Ticket approved') }}</span>
+                <Badge class="border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800">{{ text('MASUK', 'ENTRY') }}</Badge>
               </div>
               <div class="flex items-center gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
                 <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-300">
                   <ArrowRightLeft class="size-4" />
                 </span>
-                <span class="min-w-0 flex-1 text-sm text-zinc-700">Alih plant otomatis</span>
-                <Badge class="border-amber-200 bg-amber-50 text-[10px] text-amber-800">TRANSFER</Badge>
+                <span class="min-w-0 flex-1 text-sm text-zinc-700">{{ text('Alih plant otomatis', 'Automatic plant transfer') }}</span>
+                <Badge class="border-amber-200 bg-amber-50 text-[10px] text-amber-800">{{ text('TRANSFER', 'TRANSFER') }}</Badge>
               </div>
               <div class="flex items-center gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
                 <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-300">
                   <LogOut class="size-4" />
                 </span>
-                <span class="min-w-0 flex-1 text-sm text-zinc-700">Bongkar selesai</span>
-                <Badge class="border-blue-200 bg-blue-50 text-[10px] text-blue-800">KELUAR</Badge>
+                <span class="min-w-0 flex-1 text-sm text-zinc-700">{{ text('Bongkar selesai', 'Unloading complete') }}</span>
+                <Badge class="border-blue-200 bg-blue-50 text-[10px] text-blue-800">{{ text('KELUAR', 'EXIT') }}</Badge>
               </div>
               <div class="mt-4 rounded-xl border border-zinc-200 bg-gradient-to-br from-zinc-100 to-white p-4">
-                <p class="text-[10px] font-semibold tracking-[0.16em] text-zinc-500">LOKASI SCANNER</p>
+                <p class="text-[10px] font-semibold tracking-[0.16em] text-zinc-500">{{ text('LOKASI PEMINDAI', 'SCANNER LOCATION') }}</p>
                 <p class="mt-2 font-semibold text-zinc-950">{{ activeConfig?.plant_location }}</p>
                 <p class="mt-1 text-sm text-zinc-600">{{ activeGate?.name }}</p>
               </div>
@@ -831,10 +848,10 @@ onMounted(() => {
                 <div class="flex size-8 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600">
                   <RefreshCw class="size-4" />
                 </div>
-                <CardTitle class="text-base text-zinc-950">Riwayat scan</CardTitle>
+                <CardTitle class="text-base text-zinc-950">{{ text('Riwayat scan', 'Scan history') }}</CardTitle>
               </div>
               <CardDescription class="mt-1 text-zinc-600">
-                Lima aktivitas terakhir pada sesi perangkat ini.
+                {{ text('Lima aktivitas terakhir pada sesi perangkat ini.', 'The last five activities on this device session.') }}
               </CardDescription>
             </div>
             <Badge variant="outline" class="border-zinc-200 text-[10px] text-zinc-600">
@@ -843,16 +860,16 @@ onMounted(() => {
           </CardHeader>
           <CardContent class="px-5 pb-5 sm:px-6 sm:pb-6">
             <div v-if="scanHistory.length === 0" class="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-10 text-center text-sm text-zinc-500">
-              Belum ada scan pada sesi ini.
+              {{ text('Belum ada scan pada sesi ini.', 'No scans in this session yet.') }}
             </div>
             <div v-else class="overflow-x-auto">
               <Table class="min-w-[620px]">
                 <TableHeader>
                   <TableRow class="border-zinc-200 hover:bg-transparent">
-                    <TableHead class="h-10 text-[10px] font-semibold tracking-[0.14em] text-zinc-500">WAKTU</TableHead>
-                    <TableHead class="h-10 text-[10px] font-semibold tracking-[0.14em] text-zinc-500">PLAT NOMOR</TableHead>
-                    <TableHead class="h-10 text-[10px] font-semibold tracking-[0.14em] text-zinc-500">NOMOR ANTREAN</TableHead>
-                    <TableHead class="h-10 text-[10px] font-semibold tracking-[0.14em] text-zinc-500">STATUS</TableHead>
+                    <TableHead class="h-10 text-[10px] font-semibold tracking-[0.14em] text-zinc-500">{{ text('WAKTU', 'TIME') }}</TableHead>
+                    <TableHead class="h-10 text-[10px] font-semibold tracking-[0.14em] text-zinc-500">{{ text('PLAT NOMOR', 'LICENSE PLATE') }}</TableHead>
+                    <TableHead class="h-10 text-[10px] font-semibold tracking-[0.14em] text-zinc-500">{{ text('NOMOR ANTREAN', 'QUEUE NUMBER') }}</TableHead>
+                    <TableHead class="h-10 text-[10px] font-semibold tracking-[0.14em] text-zinc-500">{{ text('STATUS', 'STATUS') }}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -872,7 +889,7 @@ onMounted(() => {
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" class="whitespace-nowrap" :class="historyBadgeClasses[entry.badge]">
-                        {{ entry.badge }}
+                        {{ scanBadgeLabel(entry.badge) }}
                       </Badge>
                     </TableCell>
                   </TableRow>
@@ -905,7 +922,7 @@ onMounted(() => {
                     {{ feedback.title }}
                   </DialogTitle>
                   <Badge variant="outline" class="whitespace-nowrap" :class="historyBadgeClasses[scanBadge]">
-                    {{ scanBadge }}
+                    {{ scanBadgeLabel(scanBadge) }}
                   </Badge>
                 </div>
                 <DialogDescription class="mt-1 text-sm leading-6 text-current/80">
@@ -923,7 +940,7 @@ onMounted(() => {
                 <Truck class="size-5" />
               </div>
               <div class="min-w-0 flex-1">
-                <p class="text-[10px] font-semibold tracking-[0.16em] text-zinc-400">PLAT NOMOR</p>
+                <p class="text-[10px] font-semibold tracking-[0.16em] text-zinc-400">{{ text('PLAT NOMOR', 'LICENSE PLATE') }}</p>
                 <p class="mt-1 truncate font-mono text-lg font-bold tracking-wide">
                   {{ scanDetails.license_plate }}
                 </p>
@@ -934,30 +951,30 @@ onMounted(() => {
             </div>
 
             <section>
-              <h3 class="mb-3 text-sm font-semibold text-zinc-900">Informasi supir & kendaraan</h3>
+              <h3 class="mb-3 text-sm font-semibold text-zinc-900">{{ text('Informasi supir & kendaraan', 'Driver & vehicle information') }}</h3>
               <div class="grid gap-3 sm:grid-cols-2">
                 <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
-                  <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">NAMA SUPIR</p>
+                  <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">{{ text('NAMA SUPIR', 'DRIVER NAME') }}</p>
                   <p class="mt-1.5 break-words text-sm font-medium text-zinc-900">{{ scanDetails.driver_name }}</p>
                 </div>
                 <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
-                  <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">NOMOR TELEPON</p>
+                  <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">{{ text('NOMOR TELEPON', 'PHONE NUMBER') }}</p>
                   <p class="mt-1.5 break-words font-mono text-sm text-zinc-800">{{ scanDetails.driver_phone }}</p>
                 </div>
                 <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
-                  <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">NOMOR ANTREAN</p>
+                  <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">{{ text('NOMOR ANTREAN', 'QUEUE NUMBER') }}</p>
                   <p class="mt-1.5 break-all font-mono text-sm font-medium text-zinc-900">{{ scanDetails.queue_number }}</p>
                 </div>
                 <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
-                  <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">JENIS MUATAN</p>
+                  <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">{{ text('JENIS MUATAN', 'CARGO TYPE') }}</p>
                   <p class="mt-1.5 break-words text-sm text-zinc-800">{{ scanDetails.cargo_type }}</p>
                 </div>
                 <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
-                  <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">PLANT TIKET</p>
+                  <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">{{ text('PLANT TIKET', 'TICKET PLANT') }}</p>
                   <p class="mt-1.5 text-sm font-medium text-zinc-900">{{ scanDetails.plant_location }}</p>
                 </div>
                 <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
-                  <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">STATUS ANTREAN</p>
+                  <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">{{ text('STATUS ANTREAN', 'QUEUE STATUS') }}</p>
                   <p class="mt-1.5 text-sm font-medium text-zinc-900">{{ statusLabel(scanDetails.status) }}</p>
                 </div>
               </div>
@@ -966,7 +983,7 @@ onMounted(() => {
             <div class="flex items-start gap-3 rounded-xl border border-zinc-200 bg-white p-3.5">
               <ShieldCheck class="mt-0.5 size-4 shrink-0 text-amber-600" />
               <div>
-                <p class="text-xs font-semibold text-zinc-900">Pos pemindaian</p>
+                <p class="text-xs font-semibold text-zinc-900">{{ text('Pos pemindaian', 'Scanner post') }}</p>
                 <p class="mt-1 text-sm text-zinc-600">
                   {{ activeConfig?.plant_location }}<span v-if="activeGate"> · {{ activeGate.name }}</span>
                 </p>
@@ -975,9 +992,9 @@ onMounted(() => {
           </template>
 
           <div v-else class="rounded-xl border border-zinc-200 bg-zinc-50 p-4">
-            <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">NOMOR YANG DIPINDAI</p>
+            <p class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500">{{ text('NOMOR YANG DIPINDAI', 'SCANNED NUMBER') }}</p>
             <p class="mt-2 break-all font-mono text-lg font-semibold text-zinc-900">{{ scannedQueueNumber }}</p>
-            <p class="mt-2 text-sm text-zinc-600">Data supir tidak tersedia untuk nomor antrean ini.</p>
+            <p class="mt-2 text-sm text-zinc-600">{{ text('Data supir tidak tersedia untuk nomor antrean ini.', 'Driver details are unavailable for this queue number.') }}</p>
           </div>
 
           <DialogFooter>
@@ -985,7 +1002,7 @@ onMounted(() => {
               class="h-11 w-full rounded-xl bg-amber-300 font-semibold text-zinc-950 hover:bg-amber-200 sm:w-auto"
               @click="isScanResultDialogOpen = false"
             >
-              Tutup & lanjut scan
+              {{ text('Tutup & lanjut scan', 'Close & scan next') }}
             </Button>
           </DialogFooter>
         </div>
@@ -997,10 +1014,10 @@ onMounted(() => {
         <DialogHeader>
           <DialogTitle class="flex items-center gap-2 text-black">
             <LockKeyhole class="size-4 text-amber-600" />
-            Ganti Pos Gate
+            {{ text('Ganti Pos Gate', 'Change gate post') }}
           </DialogTitle>
           <DialogDescription class="text-zinc-600">
-            Masukkan PIN untuk menghapus konfigurasi pos saat ini.
+            {{ text('Masukkan PIN untuk menghapus konfigurasi pos saat ini.', 'Enter the PIN to remove the current post configuration.') }}
           </DialogDescription>
         </DialogHeader>
         <form class="space-y-4" @submit.prevent="confirmChangeGate">
@@ -1014,13 +1031,13 @@ onMounted(() => {
               autocomplete="off"
               maxlength="6"
               class="h-10 w-full rounded-lg border border-black bg-white px-3 font-mono text-zinc-950 outline-none focus-visible:black focus-visible:ring-2 focus-visible:ring-black"
-              placeholder="Masukkan PIN 6 digit"
+              :placeholder="text('Masukkan PIN 6 digit', 'Enter the 6-digit PIN')"
             />
             <p v-if="pinError" role="alert" class="text-sm text-rose-700">{{ pinError }}</p>
           </div>
           <DialogFooter>
             <Button type="submit">
-              Verifikasi PIN
+              {{ text('Verifikasi PIN', 'Verify PIN') }}
             </Button>
           </DialogFooter>
         </form>

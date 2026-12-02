@@ -49,6 +49,7 @@ const emit = defineEmits<{
 
 const supabase = useSupabaseClient()
 const { showSuccess } = useSuccessModal()
+const { language, text } = useAppLanguage()
 const isOpen = ref(false)
 const targetPlant = ref('')
 const transferHistory = ref<TransferRecord[]>([])
@@ -64,7 +65,7 @@ function getErrorMessage(error: unknown) {
   if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
     return error.message
   }
-  return 'Alih plant gagal diproses.'
+  return text('Alih plant gagal diproses.', 'Plant transfer could not be completed.')
 }
 
 function isTransferResult(value: unknown): value is TransferResult {
@@ -82,9 +83,9 @@ function isTransferResult(value: unknown): value is TransferResult {
 
 function formatTransferTime(value: string) {
   const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Waktu tidak tersedia'
+  if (Number.isNaN(date.getTime())) return text('Waktu tidak tersedia', 'Time unavailable')
 
-  return new Intl.DateTimeFormat('id-ID', {
+  return new Intl.DateTimeFormat(language.value === 'id' ? 'id-ID' : 'en-US', {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone: 'Asia/Jakarta',
@@ -138,12 +139,15 @@ async function transferQueue() {
     if (error) throw error
     const result = Array.isArray(data) ? data[0] : data
     if (!isTransferResult(result)) {
-      throw new Error('Respons alih plant dari server tidak valid.')
+      throw new Error(text('Respons alih plant dari server tidak valid.', 'The server returned an invalid plant transfer response.'))
     }
 
     isOpen.value = false
     showSuccess(
-      `${result.queue_number} dialihkan dari ${result.source_plant} ke ${result.target_plant} oleh ${result.transferred_by_name}. Waktu check-in tetap dipakai untuk FIFO.`,
+      text(
+        `${result.queue_number} dialihkan dari ${result.source_plant} ke ${result.target_plant} oleh ${result.transferred_by_name}. Waktu check-in tetap dipakai untuk FIFO.`,
+        `${result.queue_number} was transferred from ${result.source_plant} to ${result.target_plant} by ${result.transferred_by_name}. The original check-in time remains in effect for FIFO.`,
+      ),
     )
     emit('transferred')
   } catch (error) {
@@ -164,29 +168,29 @@ async function transferQueue() {
       @click="handleOpenChange(true)"
     >
       <ArrowRightLeft class="size-4" />
-      Alih plant
+      {{ text('Alih plant', 'Transfer plant') }}
     </Button>
 
     <Dialog :open="isOpen" @update:open="handleOpenChange">
       <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Alih plant kendaraan</DialogTitle>
+          <DialogTitle>{{ text('Alih plant kendaraan', 'Transfer vehicle to another plant') }}</DialogTitle>
           <DialogDescription>
-            {{ queue.license_plate }} · {{ queue.queue_number }}. Fitur ini hanya berlaku saat kendaraan menunggu di yard.
+            {{ text(`${queue.license_plate} · ${queue.queue_number}. Fitur ini hanya berlaku saat kendaraan menunggu di yard.`, `${queue.license_plate} · ${queue.queue_number}. This is only available while the vehicle is waiting in the yard.`) }}
           </DialogDescription>
         </DialogHeader>
 
         <div class="space-y-4">
           <div class="rounded-lg border bg-muted/30 p-3 text-sm">
-            <p><span class="text-muted-foreground">Dari:</span> {{ sourcePlant }}</p>
-            <p class="mt-1"><span class="text-muted-foreground">Check-in:</span> waktu awal tetap dipakai untuk urutan FIFO.</p>
+            <p><span class="text-muted-foreground">{{ text('Dari:', 'From:') }}</span> {{ sourcePlant }}</p>
+            <p class="mt-1"><span class="text-muted-foreground">Check-in:</span> {{ text('waktu awal tetap dipakai untuk urutan FIFO.', 'the original time remains in the FIFO order.') }}</p>
           </div>
 
           <div class="space-y-2">
-            <label class="text-sm font-medium" for="transfer-target-plant">Plant tujuan</label>
+            <label class="text-sm font-medium" for="transfer-target-plant">{{ text('Plant tujuan', 'Destination plant') }}</label>
             <Select v-model="targetPlant">
-              <SelectTrigger id="transfer-target-plant" aria-label="Pilih plant tujuan">
-                <SelectValue placeholder="Pilih plant tujuan" />
+              <SelectTrigger id="transfer-target-plant" :aria-label="text('Pilih plant tujuan', 'Select destination plant')">
+                <SelectValue :placeholder="text('Pilih plant tujuan', 'Select destination plant')" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="plant in availablePlants" :key="plant" :value="plant">
@@ -198,18 +202,18 @@ async function transferQueue() {
 
           <div class="space-y-2 rounded-lg border p-3">
             <div class="flex items-center justify-between gap-2">
-              <p class="text-sm font-medium">Riwayat alih plant</p>
+              <p class="text-sm font-medium">{{ text('Riwayat alih plant', 'Plant transfer history') }}</p>
               <Badge variant="secondary">{{ transferHistory.length }}</Badge>
             </div>
             <p v-if="isLoadingHistory" class="text-sm text-muted-foreground">
               <LoaderCircle class="mr-1 inline size-4 animate-spin" />
-              Memuat riwayat...
+              {{ text('Memuat riwayat...', 'Loading history...') }}
             </p>
             <p v-else-if="historyError" role="alert" class="text-sm text-red-600">
               {{ historyError }}
             </p>
             <p v-else-if="transferHistory.length === 0" class="text-sm text-muted-foreground">
-              Belum pernah dialihkan.
+              {{ text('Belum pernah dialihkan.', 'This vehicle has not been transferred.') }}
             </p>
             <ol v-else class="space-y-3">
               <li v-for="transfer in transferHistory" :key="transfer.id" class="border-t pt-3 first:border-t-0 first:pt-0">
@@ -232,12 +236,12 @@ async function transferQueue() {
 
         <DialogFooter>
           <Button variant="outline" :disabled="isTransferring" @click="handleOpenChange(false)">
-            Batal
+            {{ text('Batal', 'Cancel') }}
           </Button>
           <Button :disabled="!targetPlant || isTransferring || disabled" @click="transferQueue">
             <LoaderCircle v-if="isTransferring" class="size-4 animate-spin" />
             <ArrowRightLeft v-else class="size-4" />
-            {{ isTransferring ? 'Mengalihkan...' : 'Konfirmasi alih plant' }}
+            {{ isTransferring ? text('Mengalihkan...', 'Transferring...') : text('Konfirmasi alih plant', 'Confirm plant transfer') }}
           </Button>
         </DialogFooter>
       </DialogContent>

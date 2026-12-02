@@ -14,6 +14,7 @@ import {
 import QueuePlantTransferAction from '@/components/logistics/QueuePlantTransferAction.vue'
 
 definePageMeta({ layout: 'dashboard' })
+const { language, text } = useAppLanguage()
 
 const activeStatuses = ['waiting_in_yard', 'called_to_dock', 'unloading'] as const
 type QueueStatus = typeof activeStatuses[number]
@@ -40,10 +41,10 @@ type YardQueueRecord = Pick<QueueRecord, 'id' | 'status' | 'current_node_id' | '
 const pageSize = 20
 const inYardStatuses: QueueStatus[] = ['waiting_in_yard', 'called_to_dock', 'unloading']
 const dockOccupancyStatuses = new Set<QueueStatus>(['called_to_dock', 'unloading'])
-const queueStatusLabels: Record<QueueStatus, string> = {
-  waiting_in_yard: 'Waiting in yard',
-  called_to_dock: 'Called to dock',
-  unloading: 'Unloading',
+const queueStatusLabels: Record<QueueStatus, [string, string]> = {
+  waiting_in_yard: ['Menunggu di yard', 'Waiting in yard'],
+  called_to_dock: ['Dipanggil ke dock', 'Called to dock'],
+  unloading: ['Sedang bongkar', 'Unloading'],
 }
 
 const supabase = useSupabaseClient()
@@ -77,7 +78,7 @@ const occupiedDockIds = computed(() => {
 })
 const pageCount = computed(() => Math.max(Math.ceil(totalCount.value / pageSize), 1))
 
-function getErrorMessage(error: unknown, fallback = 'Unable to load the live vehicle queue.') {
+function getErrorMessage(error: unknown, fallback = text('Tidak dapat memuat antrean kendaraan langsung.', 'Unable to load the live vehicle queue.')) {
   if (error instanceof Error) return error.message
   if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
     return error.message
@@ -116,22 +117,43 @@ function getSelectedDockId(queue: QueueRecord) {
 
 function getQueueLocation(queue: Pick<QueueRecord, 'current_node_id' | 'assigned_dock_id'>) {
   const nodeId = queue.current_node_id ?? queue.assigned_dock_id
-  return mapNodes.value.find(node => node.id === nodeId)?.name ?? 'Unassigned'
+  return mapNodes.value.find(node => node.id === nodeId)?.name ?? text('Belum ditetapkan', 'Unassigned')
 }
 
-function getWhatsAppUrl(phone: string) {
+function getWhatsAppUrl(phone: string, queue: QueueRecord) {
   const digits = phone.replace(/\D/g, '')
   const internationalNumber = digits.startsWith('0') ? `62${digits.slice(1)}` : digits
-  return internationalNumber ? `https://wa.me/${internationalNumber}` : ''
+  if (!internationalNumber) return ''
+
+  const dockName = mapNodes.value.find(
+    node => node.id === queue.assigned_dock_id && node.node_type === 'dock',
+  )?.name
+  const destination = dockName
+    ? text(`Silakan menuju lokasi bongkar: ${dockName} di ${plantLocation.value}.`, `Please proceed to the unloading location: ${dockName} at ${plantLocation.value}.`)
+    : text(
+        'Lokasi bongkar belum ditetapkan. Mohon menunggu arahan petugas di area tunggu dan jangan menuju dock sebelum mendapat konfirmasi.',
+        'The unloading location has not been assigned yet. Please wait for staff instructions in the waiting area and do not proceed to a dock until confirmed.',
+      )
+  const message = [
+    text(`Halo, Bapak/Ibu ${queue.driver_name}.`, `Hello, ${queue.driver_name}.`),
+    text(
+      `Kami informasikan kendaraan ${queue.license_plate} (No. antrean ${queue.queue_number}) di ${plantLocation.value}.`,
+      `Your vehicle ${queue.license_plate} (queue no. ${queue.queue_number}) is registered at ${plantLocation.value}.`,
+    ),
+    destination,
+    text('Mohon mengikuti arahan petugas. Terima kasih.', 'Please follow staff instructions. Thank you.'),
+  ].join('\n')
+
+  return `https://wa.me/${internationalNumber}?text=${encodeURIComponent(message)}`
 }
 
 function formatCheckInTime(timestamp: string | null) {
-  if (!timestamp) return 'Waktu check-in tidak tersedia'
+  if (!timestamp) return text('Waktu check-in tidak tersedia', 'Check-in time unavailable')
 
   const date = new Date(timestamp)
-  if (Number.isNaN(date.getTime())) return 'Waktu check-in tidak tersedia'
+  if (Number.isNaN(date.getTime())) return text('Waktu check-in tidak tersedia', 'Check-in time unavailable')
 
-  return new Intl.DateTimeFormat('id-ID', {
+  return new Intl.DateTimeFormat(language.value === 'id' ? 'id-ID' : 'en-US', {
     dateStyle: 'short',
     timeStyle: 'short',
     timeZone: 'Asia/Jakarta',
@@ -197,7 +219,7 @@ async function loadLiveData() {
     ])
 
     if (queueResult.error) throw queueResult.error
-    if (queueResult.count === null) throw new Error('Queue count is unavailable.')
+    if (queueResult.count === null) throw new Error(text('Jumlah antrean tidak tersedia.', 'Queue count is unavailable.'))
     if (nodeResult.error) throw nodeResult.error
 
     queues.value = queueResult.data ?? []
@@ -221,7 +243,7 @@ async function loadPlantContext() {
   try {
     const { data: authData, error: authError } = await supabase.auth.getUser()
     if (authError) throw authError
-    if (!authData.user) throw new Error('Your session could not be verified. Please sign in again.')
+    if (!authData.user) throw new Error(text('Sesi tidak dapat diverifikasi. Silakan masuk kembali.', 'Your session could not be verified. Please sign in again.'))
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
@@ -231,7 +253,7 @@ async function loadPlantContext() {
 
     if (profileError) throw profileError
     if (typeof profile.plant_location !== 'string' || !profile.plant_location.trim()) {
-      throw new Error('Plant location is missing from your profile. Contact an administrator.')
+      throw new Error(text('Lokasi plant tidak tercantum di profil. Hubungi administrator.', 'Plant location is missing from your profile. Contact an administrator.'))
     }
 
     plantLocation.value = profile.plant_location.trim()
@@ -285,7 +307,7 @@ async function callDriver(queue: QueueRecord) {
 
   const dockId = getSelectedDockId(queue)
   if (!dockId || !activeDocks.value.some(dock => dock.id === dockId)) {
-    queueActionError.value = 'Select an active dock before calling the driver.'
+    queueActionError.value = text('Pilih dock aktif sebelum memanggil sopir.', 'Select an active dock before calling the driver.')
     return
   }
   const dockInUseByAnotherQueue = yardQueues.value.some((yardQueue) => {
@@ -293,7 +315,7 @@ async function callDriver(queue: QueueRecord) {
     return (yardQueue.assigned_dock_id ?? yardQueue.current_node_id) === dockId
   })
   if (dockInUseByAnotherQueue) {
-    queueActionError.value = 'The selected dock is already occupied. Choose another dock.'
+    queueActionError.value = text('Dock yang dipilih sedang digunakan. Pilih dock lain.', 'The selected dock is already occupied. Choose another dock.')
     return
   }
 
@@ -313,7 +335,7 @@ async function callDriver(queue: QueueRecord) {
       .maybeSingle()
 
     if (error) throw error
-    if (!data) throw new Error('Queue entry could not be updated. Refresh and try again.')
+    if (!data) throw new Error(text('Data antrean tidak dapat diperbarui. Muat ulang dan coba lagi.', 'Queue entry could not be updated. Refresh and try again.'))
 
     queues.value = queues.value.map(queueEntry => (
       queueEntry.id === queue.id
@@ -359,7 +381,7 @@ async function updateUnloadingStatus(queue: QueueRecord) {
       .maybeSingle()
 
     if (error) throw error
-    if (!data) throw new Error('Queue entry could not be updated. Refresh and try again.')
+    if (!data) throw new Error(text('Data antrean tidak dapat diperbarui. Muat ulang dan coba lagi.', 'Queue entry could not be updated. Refresh and try again.'))
 
     if (nextStatus === 'completed') {
       queues.value = queues.value.filter(queueEntry => queueEntry.id !== queue.id)
@@ -404,12 +426,12 @@ onUnmounted(() => {
   <div class="space-y-6">
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p class="text-sm text-muted-foreground">Yard Operations<span v-if="plantLocation"> · {{ plantLocation }}</span></p>
-        <h1 class="text-3xl font-semibold tracking-tight">Live vehicle queue</h1>
+        <p class="text-sm text-muted-foreground">{{ text('Operasional Yard', 'Yard Operations') }}<span v-if="plantLocation"> · {{ plantLocation }}</span></p>
+        <h1 class="text-3xl font-semibold tracking-tight">{{ text('Antrean kendaraan langsung', 'Live vehicle queue') }}</h1>
       </div>
       <Button variant="outline" :disabled="isLoading || isRefreshing" @click="refreshData">
         <RefreshCw class="size-4" :class="isRefreshing ? 'animate-spin' : ''" />
-        Refresh
+        {{ text('Muat ulang', 'Refresh') }}
       </Button>
     </div>
 
@@ -421,12 +443,12 @@ onUnmounted(() => {
       <CardHeader>
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle>All active vehicles</CardTitle>
-            <CardDescription class="mt-1">Queue order follows gate check-in time (FIFO).</CardDescription>
+            <CardTitle>{{ text('Semua kendaraan aktif', 'All active vehicles') }}</CardTitle>
+            <CardDescription class="mt-1">{{ text('Urutan antrean mengikuti waktu check-in di gerbang (FIFO).', 'Queue order follows gate check-in time (FIFO).') }}</CardDescription>
           </div>
           <Badge variant="secondary" class="gap-1.5">
             <Activity class="size-3" />
-            {{ realtimeStatus }}
+            {{ text(realtimeStatus === 'Connecting' ? 'Menghubungkan' : realtimeStatus === 'Live' ? 'Langsung' : realtimeStatus, realtimeStatus) }}
           </Badge>
         </div>
       </CardHeader>
@@ -434,29 +456,29 @@ onUnmounted(() => {
         <form class="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 p-3 sm:p-4" @submit.prevent="applySearch">
           <div class="relative min-w-56 flex-1">
             <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input v-model="searchInput" class="pl-9" aria-label="Search by license plate" placeholder="Search license plate" />
+            <Input v-model="searchInput" class="pl-9" :aria-label="text('Cari berdasarkan nomor polisi', 'Search by license plate')" :placeholder="text('Cari nomor polisi', 'Search license plate')" />
           </div>
           <Select :model-value="statusFilter" @update:model-value="handleStatusChange">
-            <SelectTrigger class="w-48" aria-label="Filter by queue status">
-              <SelectValue placeholder="All active statuses" />
+            <SelectTrigger class="w-48" :aria-label="text('Filter berdasarkan status antrean', 'Filter by queue status')">
+              <SelectValue :placeholder="text('Semua status aktif', 'All active statuses')" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All active statuses</SelectItem>
+              <SelectItem value="all">{{ text('Semua status aktif', 'All active statuses') }}</SelectItem>
               <SelectItem v-for="status in activeStatuses" :key="status" :value="status">
-                {{ queueStatusLabels[status] }}
+                {{ text(...queueStatusLabels[status]) }}
               </SelectItem>
             </SelectContent>
           </Select>
           <Button type="submit" variant="secondary" :disabled="isLoading">
-            Search
+            {{ text('Cari', 'Search') }}
           </Button>
         </form>
 
         <p v-if="queueActionError" role="alert" class="text-sm text-red-500">{{ queueActionError }}</p>
-        <p v-if="isLoading" class="py-10 text-center text-sm text-muted-foreground">Loading queue…</p>
-        <p v-else-if="pageError" class="py-10 text-center text-sm text-muted-foreground">Queue data is unavailable.</p>
+        <p v-if="isLoading" class="py-10 text-center text-sm text-muted-foreground">{{ text('Memuat antrean…', 'Loading queue…') }}</p>
+        <p v-else-if="pageError" class="py-10 text-center text-sm text-muted-foreground">{{ text('Data antrean tidak tersedia.', 'Queue data is unavailable.') }}</p>
         <p v-else-if="queues.length === 0" class="py-10 text-center text-sm text-muted-foreground">
-          No yard entries match these filters. Vehicles appear after security scans their barcode at the gate.
+          {{ text('Tidak ada kendaraan di yard yang cocok dengan filter ini. Kendaraan akan muncul setelah petugas keamanan memindai barcode di gerbang.', 'No yard entries match these filters. Vehicles appear after security scans their barcode at the gate.') }}
         </p>
 
         <div v-else class="space-y-3 pt-2">
@@ -464,39 +486,39 @@ onUnmounted(() => {
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="flex items-center gap-3">
                 <Badge variant="secondary" class="shrink-0">
-                  No. {{ (pageNumber - 1) * pageSize + index + 1 }}
+                  {{ text('No.', 'No.') }} {{ (pageNumber - 1) * pageSize + index + 1 }}
                 </Badge>
                 <div>
                   <p class="font-semibold">{{ queue.license_plate }}</p>
                   <p class="text-xs text-muted-foreground">{{ queue.queue_number }}</p>
                 </div>
               </div>
-              <Badge variant="outline">{{ queueStatusLabels[queue.status] }}</Badge>
+              <Badge variant="outline">{{ text(...queueStatusLabels[queue.status]) }}</Badge>
             </div>
 
             <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
               <div>
-                <p class="text-xs text-muted-foreground">Driver</p>
+                <p class="text-xs text-muted-foreground">{{ text('Sopir', 'Driver') }}</p>
                 <p class="mt-1 text-sm font-medium">{{ queue.driver_name }}</p>
               </div>
               <div>
-                <p class="text-xs text-muted-foreground">Vendor</p>
+                <p class="text-xs text-muted-foreground">{{ text('Vendor', 'Vendor') }}</p>
                 <p class="mt-1 text-sm font-medium">{{ queue.vendor?.name ?? '—' }}</p>
               </div>
               <div>
-                <p class="text-xs text-muted-foreground">Gate check-in (WIB)</p>
+                <p class="text-xs text-muted-foreground">{{ text('Check-in gerbang (WIB)', 'Gate check-in (WIB)') }}</p>
                 <p class="mt-1 text-sm font-medium">{{ formatCheckInTime(queue.checked_in_at) }}</p>
               </div>
               <div class="space-y-1">
-                <p class="text-xs text-muted-foreground">Location / dock</p>
+                <p class="text-xs text-muted-foreground">{{ text('Lokasi / dock', 'Location / dock') }}</p>
                 <Select
                   v-if="queue.status === 'waiting_in_yard' || queue.status === 'called_to_dock'"
                   :model-value="getSelectedDockId(queue)"
                   :disabled="queueActionIds.includes(queue.id)"
                   @update:model-value="selectedDockByQueue[queue.id] = String($event)"
                 >
-                  <SelectTrigger class="w-full" :aria-label="`Select dock for ${queue.license_plate}`">
-                    <SelectValue placeholder="Select dock" />
+                  <SelectTrigger class="w-full" :aria-label="text(`Pilih dock untuk ${queue.license_plate}`, `Select dock for ${queue.license_plate}`)">
+                  <SelectValue :placeholder="text('Pilih dock', 'Select dock')" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem
@@ -525,7 +547,7 @@ onUnmounted(() => {
                   :disabled="queueActionIds.includes(queue.id) || !getSelectedDockId(queue)"
                   @click="callDriver(queue)"
                 >
-                  {{ queue.status === 'waiting_in_yard' ? 'Call' : 'Call again' }}
+                  {{ queue.status === 'waiting_in_yard' ? text('Panggil', 'Call') : text('Panggil lagi', 'Call again') }}
                 </Button>
                 <Button
                   v-if="queue.status === 'called_to_dock' || queue.status === 'unloading'"
@@ -534,15 +556,15 @@ onUnmounted(() => {
                   :disabled="queueActionIds.includes(queue.id)"
                   @click="updateUnloadingStatus(queue)"
                 >
-                  {{ queue.status === 'called_to_dock' ? 'Bongkar' : 'Selesai bongkar' }}
+                  {{ queue.status === 'called_to_dock' ? text('Mulai bongkar', 'Start unloading') : text('Selesai bongkar', 'Finish unloading') }}
                 </Button>
-                <Button v-if="getWhatsAppUrl(queue.driver_phone)" variant="outline" size="sm" as-child>
-                  <a :href="getWhatsAppUrl(queue.driver_phone)" target="_blank" rel="noopener noreferrer">
+                <Button v-if="getWhatsAppUrl(queue.driver_phone, queue)" variant="outline" size="sm" as-child>
+                  <a :href="getWhatsAppUrl(queue.driver_phone, queue)" target="_blank" rel="noopener noreferrer">
                     <MessageCircle class="size-4" />
                     WhatsApp
                   </a>
                 </Button>
-                <span v-else class="text-sm text-muted-foreground">No phone</span>
+                <span v-else class="text-sm text-muted-foreground">{{ text('Tidak ada nomor', 'No phone') }}</span>
               </div>
             </div>
           </article>
@@ -550,14 +572,14 @@ onUnmounted(() => {
 
         <div v-if="totalCount > 0 && !pageError" class="mt-4 flex flex-wrap items-center justify-between gap-3 px-2 pt-4 pb-2">
           <p class="text-sm text-muted-foreground">
-            Showing {{ (pageNumber - 1) * pageSize + 1 }}–{{ Math.min(pageNumber * pageSize, totalCount) }} of {{ totalCount }} vehicles
+            {{ text(`Menampilkan ${(pageNumber - 1) * pageSize + 1}–${Math.min(pageNumber * pageSize, totalCount)} dari ${totalCount} kendaraan`, `Showing ${(pageNumber - 1) * pageSize + 1}–${Math.min(pageNumber * pageSize, totalCount)} of ${totalCount} vehicles`) }}
           </p>
           <div class="flex gap-2">
             <Button variant="outline" size="sm" :disabled="isLoading || pageNumber <= 1" @click="changePage(pageNumber - 1)">
-              Previous
+              {{ text('Sebelumnya', 'Previous') }}
             </Button>
             <Button variant="outline" size="sm" :disabled="isLoading || pageNumber >= pageCount" @click="changePage(pageNumber + 1)">
-              Next
+              {{ text('Berikutnya', 'Next') }}
             </Button>
           </div>
         </div>

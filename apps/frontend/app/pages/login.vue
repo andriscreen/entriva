@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { getDashboardPath } from '@/utils/auth'
 
+const { text } = useAppLanguage()
 const form = reactive({
   email: '',
   password: '',
@@ -93,11 +94,11 @@ onBeforeUnmount(() => wavesEffect?.destroy())
 const routeError = computed(() => {
   switch (route.query.error) {
     case 'session':
-      return 'Sesi tidak dapat diverifikasi. Silakan masuk kembali.'
+      return text('Sesi tidak dapat diverifikasi. Silakan masuk kembali.', 'Your session could not be verified. Please sign in again.')
     case 'profile':
-      return 'Profil akun tidak ditemukan. Hubungi administrator.'
+      return text('Profil akun tidak ditemukan. Hubungi administrator.', 'Account profile was not found. Contact an administrator.')
     case 'role':
-      return 'Akun ini belum memiliki role akses yang valid. Hubungi administrator.'
+      return text('Akun ini belum memiliki peran akses yang valid. Hubungi administrator.', 'This account does not have a valid access role. Contact an administrator.')
     default:
       return ''
   }
@@ -128,7 +129,7 @@ async function handleLogin() {
 
     if (profileError) {
       await supabase.auth.signOut()
-      loginError.value = 'Profil akun tidak ditemukan. Hubungi administrator.'
+      loginError.value = text('Profil akun tidak ditemukan. Hubungi administrator.', 'Account profile was not found. Contact an administrator.')
       return
     }
 
@@ -136,14 +137,14 @@ async function handleLogin() {
 
     if (!dashboardPath) {
       await supabase.auth.signOut()
-      loginError.value = 'Akun ini belum memiliki role akses yang valid. Hubungi administrator.'
+      loginError.value = text('Akun ini belum memiliki peran akses yang valid. Hubungi administrator.', 'This account does not have a valid access role. Contact an administrator.')
       return
     }
 
     await navigateTo(dashboardPath)
   } catch (error) {
     console.error('Supabase login failed', error)
-    loginError.value = 'Tidak dapat terhubung ke layanan login. Silakan coba lagi.'
+    loginError.value = text('Tidak dapat terhubung ke layanan login. Silakan coba lagi.', 'Unable to connect to the sign-in service. Please try again.')
   } finally {
     isSubmitting.value = false
   }
@@ -155,6 +156,7 @@ async function handleLogin() {
     ref="loginBackground"
     class="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#171717] px-4 py-8 sm:px-8"
   >
+    <LanguageSwitch class="absolute right-4 top-4 z-20 sm:right-8 sm:top-8" />
 
     <!-- Login Window -->
     <div
@@ -174,7 +176,7 @@ async function handleLogin() {
         <!-- Brand -->
         <NuxtLink
           to="/login"
-          aria-label="Entriva Home"
+          :aria-label="text('Beranda Entriva', 'Entriva home')"
           class="mx-auto mb-12 flex w-fit items-center gap-3"
         >
           <img
@@ -196,11 +198,11 @@ async function handleLogin() {
             </div>
 
             <h1 class="text-3xl font-bold tracking-tight text-white">
-              Welcome back
+              {{ text('Selamat datang kembali', 'Welcome back') }}
             </h1>
 
             <p class="mt-3 text-sm leading-relaxed text-slate-400">
-              Sign in to access your ENTRIVA workspace.
+              {{ text('Masuk untuk mengakses ruang kerja ENTRIVA Anda.', 'Sign in to access your ENTRIVA workspace.') }}
             </p>
           </div>
 
@@ -208,7 +210,7 @@ async function handleLogin() {
             <!-- Email -->
             <div class="space-y-2">
               <Label for="email" class="text-sm font-medium text-slate-300">
-                Email address
+                {{ text('Alamat email', 'Email address') }}
               </Label>
 
               <div class="relative">
@@ -231,7 +233,7 @@ async function handleLogin() {
             <!-- Password -->
             <div class="space-y-2">
               <Label for="password" class="text-sm font-medium text-slate-300">
-                Password
+                {{ text('Kata sandi', 'Password') }}
               </Label>
 
               <div class="relative">
@@ -244,7 +246,7 @@ async function handleLogin() {
                   v-model="form.password"
                   :type="showPassword ? 'text' : 'password'"
                   autocomplete="current-password"
-                  placeholder="Enter your password"
+                  :placeholder="text('Masukkan kata sandi', 'Enter your password')"
                   required
                   class="h-12 border-white/10 bg-white/[0.04] pl-10 pr-12 text-white placeholder:text-slate-500 focus-visible:border-yellow-400 focus-visible:bg-white/[0.07] focus-visible:ring-yellow-400/20"
                 />
@@ -254,7 +256,7 @@ async function handleLogin() {
                   variant="ghost"
                   size="icon"
                   class="absolute right-1 top-1/2 size-10 -translate-y-1/2 text-slate-500 hover:bg-white/5 hover:text-white"
-                  :aria-label="showPassword ? 'Hide password' : 'Show password'"
+                  :aria-label="showPassword ? text('Sembunyikan kata sandi', 'Hide password') : text('Tampilkan kata sandi', 'Show password')"
                   :aria-pressed="showPassword"
                   @click="showPassword = !showPassword"
                 >
@@ -285,7 +287,7 @@ async function handleLogin() {
               />
 
               <template v-else>
-                Sign in
+                {{ text('Masuk', 'Sign in') }}
                 <ArrowRight class="size-4" />
               </template>
             </Button>
@@ -295,7 +297,7 @@ async function handleLogin() {
 
         <!-- Footer -->
         <div class="mt-10 text-center text-xs text-slate-500">
-          © {{ new Date().getFullYear() }} ENTRIVA. All rights reserved.
+          © {{ new Date().getFullYear() }} ENTRIVA. {{ text('Hak cipta dilindungi.', 'All rights reserved.') }}
         </div>
       </section>
 
@@ -305,7 +307,7 @@ async function handleLogin() {
       >
         <img
           src="/img/imagecover.png"
-          alt="ENTRIVA guest, vendor, and logistics management"
+          :alt="text('Manajemen tamu, vendor, dan logistik ENTRIVA', 'ENTRIVA guest, vendor, and logistics management')"
           class="absolute inset-0 size-full object-cover"
         />
 
@@ -317,12 +319,12 @@ async function handleLogin() {
         <div class="absolute inset-x-0 bottom-0 p-7 text-white sm:p-10 lg:p-12">
 
           <h2 class="max-w-lg text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-            Guest Management
-            <span class="text-yellow-300">Platform.</span>
+            {{ text('Platform', 'Guest Management') }}
+            <span class="text-yellow-300">{{ text('Manajemen Tamu.', 'Platform.') }}</span>
           </h2>
 
           <p class="mt-4 max-w-md text-sm leading-relaxed text-slate-200/80">
-            Seamless Visits. Smarter Management.
+            {{ text('Kunjungan Lancar. Manajemen Lebih Cerdas.', 'Seamless Visits. Smarter Management.') }}
           </p>
 
         </div>
