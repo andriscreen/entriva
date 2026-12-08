@@ -326,6 +326,12 @@ async function handleLogin() {
           <p class="mt-4 max-w-md text-sm leading-relaxed text-slate-200/80">
             {{ text('Kunjungan Lancar. Manajemen Lebih Cerdas.', 'Seamless Visits. Smarter Management.') }}
           </p>
+          <p class="text-sm text-slate-300">
+            admin log : logistics@paragon.id / Password123!
+          </p>
+          <p class="text-sm text-slate-300">
+            Operator log :operator@paragon.id / Password123!
+          </p>
 
         </div>
       </section>
