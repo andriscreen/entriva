@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, readBody } from 'h3'
 import { getAdminSupabaseClient, requireAdminLogistics } from '../../utils/admin-logistics'
+import { assertAuditLogReady, recordAuditLog } from '../../utils/audit'
 
 type CreateOperatorBody = {
   email?: unknown
@@ -9,7 +10,7 @@ type CreateOperatorBody = {
 }
 
 export default defineEventHandler(async (event) => {
-  const { plantLocation } = await requireAdminLogistics(event)
+  const { user: actor, plantLocation } = await requireAdminLogistics(event)
   const body = await readBody<CreateOperatorBody>(event)
 
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
@@ -31,6 +32,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const supabase = getAdminSupabaseClient(event)
+  await assertAuditLogReady(event)
   const { data: authResult, error: authError } = await supabase.auth.admin.createUser({
     email,
     password,
@@ -90,6 +92,25 @@ export default defineEventHandler(async (event) => {
         ? 'Akun dengan email tersebut sudah memiliki profil.'
         : 'Profil operator gagal dibuat.',
     })
+  }
+
+  try {
+    await recordAuditLog(event, actor.id, 'admin_logistics', 'create', 'auth.users', authUser.id, null, {
+      email,
+      role: 'operator_logistics',
+      plant_location: plantLocation,
+    })
+  } catch (error) {
+    console.error('Unable to audit newly created operator account; removing account', error)
+    const { error: cleanupError } = await supabase.auth.admin.deleteUser(authUser.id)
+    if (cleanupError) {
+      console.error('Unable to remove unaudited operator account', { userId: authUser.id, error: cleanupError })
+      throw createError({
+        statusCode: 500,
+        statusMessage: 'Akun dibuat tetapi audit gagal dan akun tidak dapat dibersihkan. Hubungi administrator.',
+      })
+    }
+    throw error
   }
 
   return { operator }

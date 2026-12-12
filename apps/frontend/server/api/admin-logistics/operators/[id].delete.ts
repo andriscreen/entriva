@@ -1,8 +1,10 @@
 import { createError, defineEventHandler } from 'h3'
 import { requireLogisticsOperator } from '../../../utils/admin-logistics'
+import { assertAuditLogReady, recordAuditLog } from '../../../utils/audit'
 
 export default defineEventHandler(async (event) => {
-  const { operator, supabase } = await requireLogisticsOperator(event)
+  const { actor, operator, supabase } = await requireLogisticsOperator(event)
+  await assertAuditLogReady(event)
 
   const { error: snapshotError } = await supabase
     .from('logistics_queues')
@@ -25,6 +27,21 @@ export default defineEventHandler(async (event) => {
     console.error('Unable to delete logistics operator account', error)
     throw createError({ statusCode: 500, statusMessage: 'Akun operator gagal dihapus.' })
   }
+
+  await recordAuditLog(
+    event,
+    actor.id,
+    'admin_logistics',
+    'delete',
+    'auth.users',
+    operator.id,
+    {
+      email: operator.email,
+      role: operator.role,
+      plant_location: operator.plant_location,
+    },
+    null,
+  )
 
   return { success: true }
 })

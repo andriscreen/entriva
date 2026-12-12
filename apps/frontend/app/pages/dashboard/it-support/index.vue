@@ -1,66 +1,164 @@
 <script setup lang="ts">
-import { MessageSquareText, RefreshCw, TicketCheck, Wifi, WifiOff } from 'lucide-vue-next'
+import { Mail, MessageSquareText, RefreshCw, Wifi } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Progress } from '@/components/ui/progress'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 definePageMeta({ layout: 'dashboard' })
-const { text } = useAppLanguage()
+const supabase = useSupabaseClient()
+const { language, text } = useAppLanguage()
 
-const tickets = [
-  { id: 'INC-2048', issue: 'Expired WiFi voucher', location: 'Gate 2', priority: 'High', age: '8 min' },
-  { id: 'INC-2047', issue: 'Visitor tablet offline', location: 'Reception', priority: 'Medium', age: '21 min' },
-  { id: 'INC-2044', issue: 'OpenWA QR refresh request', location: 'Gate 1', priority: 'Low', age: '43 min' },
-]
+const isLoading = ref(true)
+const pageError = ref('')
+const lastCheckedAt = ref<Date | null>(null)
+const voucherStats = ref({
+  total: 0,
+  available: 0,
+  claimed: 0,
+  unclassified: 0,
+})
+
+function getErrorMessage(error: unknown) {
+  if (error instanceof Error) return error.message
+  if (typeof error === 'object' && error !== null && 'message' in error
+    && typeof error.message === 'string') {
+    return error.message
+  }
+  return text('Terjadi kesalahan. Silakan coba kembali.', 'Something went wrong. Please try again.')
+}
+
+async function loadStatus() {
+  isLoading.value = true
+  pageError.value = ''
+
+  try {
+    const [totalResult, availableResult, claimedResult] = await Promise.all([
+      supabase.from('wifi_vouchers').select('id', { count: 'exact', head: true }),
+      supabase.from('wifi_vouchers').select('id', { count: 'exact', head: true }).eq('is_used', false),
+      supabase.from('wifi_vouchers').select('id', { count: 'exact', head: true }).eq('is_used', true),
+    ])
+    if (totalResult.error) throw totalResult.error
+    if (availableResult.error) throw availableResult.error
+    if (claimedResult.error) throw claimedResult.error
+
+    const total = totalResult.count ?? 0
+    const available = availableResult.count ?? 0
+    const claimed = claimedResult.count ?? 0
+    voucherStats.value = {
+      total,
+      available,
+      claimed,
+      unclassified: Math.max(0, total - available - claimed),
+    }
+    lastCheckedAt.value = new Date()
+  } catch (error) {
+    console.error('Unable to load IT Support status', error)
+    pageError.value = getErrorMessage(error)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+const lastCheckedLabel = computed(() => {
+  if (!lastCheckedAt.value) return text('Belum diperiksa', 'Not checked yet')
+  return new Intl.DateTimeFormat(language.value === 'en' ? 'en-US' : 'id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(lastCheckedAt.value)
+})
+
+onMounted(() => {
+  void loadStatus()
+})
 </script>
 
 <template>
   <div class="space-y-6">
     <div class="flex flex-wrap items-end justify-between gap-4">
-      <div><p class="text-sm text-muted-foreground">{{ text('Infrastruktur dan akses', 'Infrastructure and access') }}</p><h1 class="text-3xl font-semibold tracking-tight">{{ text('Pusat dukungan TI', 'IT support center') }}</h1></div>
-      <Button variant="outline"><RefreshCw class="size-4" /> {{ text('Muat ulang layanan', 'Refresh services') }}</Button>
+      <div>
+        <p class="text-sm text-muted-foreground">{{ text('Infrastruktur dan akses', 'Infrastructure and access') }}</p>
+        <h1 class="text-3xl font-semibold tracking-tight">{{ text('Status sistem IT', 'IT system status') }}</h1>
+      </div>
+      <Button variant="outline" :disabled="isLoading" @click="loadStatus">
+        <RefreshCw class="size-4" :class="isLoading ? 'animate-spin' : ''" />
+        {{ text('Perbarui status', 'Refresh status') }}
+      </Button>
     </div>
 
-    <section class="grid gap-4 md:grid-cols-3" :aria-label="text('Status dukungan TI', 'IT support status')">
+    <p v-if="pageError" role="alert" class="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+      {{ pageError }}
+    </p>
+
+    <section class="grid gap-4 md:grid-cols-3" :aria-label="text('Status integrasi', 'Integration status')">
       <Card>
-        <CardHeader class="flex-row items-start justify-between space-y-0"><div><CardDescription>OpenWA gateway</CardDescription><CardTitle class="mt-2 text-xl">{{ text('Terhubung', 'Connected') }}</CardTitle></div><MessageSquareText class="size-5 text-emerald-500" /></CardHeader>
-        <CardContent class="pt-0"><p class="text-xs text-muted-foreground">{{ text('4 sesi gerbang aktif', '4 gate sessions active') }}</p></CardContent>
+        <CardHeader class="flex-row items-start justify-between space-y-0">
+          <div>
+            <CardDescription>OpenWA</CardDescription>
+            <CardTitle class="mt-2 text-lg">{{ text('Belum diintegrasikan', 'Not integrated') }}</CardTitle>
+          </div>
+          <MessageSquareText class="size-5 text-muted-foreground" />
+        </CardHeader>
+        <CardContent class="pt-0">
+          <Badge variant="outline">{{ text('Health check belum tersedia', 'Health check unavailable') }}</Badge>
+        </CardContent>
       </Card>
+
       <Card>
-        <CardHeader class="flex-row items-start justify-between space-y-0"><div><CardDescription>{{ text('Pool voucher Wi-Fi', 'WiFi voucher pool') }}</CardDescription><CardTitle class="mt-2 text-3xl">812</CardTitle></div><Wifi class="size-5 text-primary" /></CardHeader>
-        <CardContent class="pt-0"><Progress :model-value="81" /><p class="mt-2 text-xs text-muted-foreground">{{ text('81% kapasitas yang disediakan tersedia', '81% of provisioned capacity available') }}</p></CardContent>
+        <CardHeader class="flex-row items-start justify-between space-y-0">
+          <div>
+            <CardDescription>{{ text('MikroTik RADIUS', 'MikroTik RADIUS') }}</CardDescription>
+            <CardTitle class="mt-2 text-lg">{{ text('Belum diintegrasikan', 'Not integrated') }}</CardTitle>
+          </div>
+          <Wifi class="size-5 text-muted-foreground" />
+        </CardHeader>
+        <CardContent class="pt-0">
+          <Badge variant="outline">{{ text('Status router belum diperiksa', 'Router status not checked') }}</Badge>
+        </CardContent>
       </Card>
+
       <Card>
-        <CardHeader class="flex-row items-start justify-between space-y-0"><div><CardDescription>{{ text('Insiden terbuka', 'Open incidents') }}</CardDescription><CardTitle class="mt-2 text-3xl">7</CardTitle></div><TicketCheck class="size-5 text-amber-500" /></CardHeader>
-        <CardContent class="pt-0"><p class="text-xs text-amber-600">{{ text('2 tiket mendekati batas SLA', '2 tickets approaching SLA') }}</p></CardContent>
+        <CardHeader class="flex-row items-start justify-between space-y-0">
+          <div>
+            <CardDescription>{{ text('Pengiriman email', 'Email delivery') }}</CardDescription>
+            <CardTitle class="mt-2 text-lg">{{ text('Ditunda', 'Deferred') }}</CardTitle>
+          </div>
+          <Mail class="size-5 text-muted-foreground" />
+        </CardHeader>
+        <CardContent class="pt-0">
+          <Badge variant="outline">{{ text('Penyedia email belum dipilih', 'Email provider not selected') }}</Badge>
+        </CardContent>
       </Card>
     </section>
 
     <Card>
-      <CardHeader><CardTitle>{{ text('Tiket dukungan', 'Support tickets') }}</CardTitle><CardDescription>{{ text('Prioritaskan insiden akses dan konektivitas fasilitas.', 'Prioritize access and facility connectivity incidents.') }}</CardDescription></CardHeader>
+      <CardHeader>
+        <CardTitle>{{ text('Pool voucher Wi-Fi', 'WiFi voucher pool') }}</CardTitle>
+        <CardDescription>
+          {{ text('Jumlah dari data voucher di aplikasi; ini bukan pemeriksaan koneksi MikroTik.', 'Counts from the app voucher records; this is not a MikroTik connectivity check.') }}
+        </CardDescription>
+      </CardHeader>
       <CardContent>
-        <Table>
-          <TableHeader><TableRow><TableHead>{{ text('Tiket', 'Ticket') }}</TableHead><TableHead>{{ text('Masalah', 'Issue') }}</TableHead><TableHead>{{ text('Lokasi', 'Location') }}</TableHead><TableHead>{{ text('Durasi', 'Age') }}</TableHead><TableHead>{{ text('Prioritas', 'Priority') }}</TableHead><TableHead /></TableRow></TableHeader>
-          <TableBody>
-            <TableRow v-for="ticket in tickets" :key="ticket.id">
-              <TableCell class="font-mono text-xs">{{ ticket.id }}</TableCell><TableCell class="font-medium">{{ text(ticket.issue === 'Expired WiFi voucher' ? 'Voucher Wi-Fi kedaluwarsa' : ticket.issue === 'Visitor tablet offline' ? 'Tablet tamu offline' : 'Permintaan penyegaran QR OpenWA', ticket.issue) }}</TableCell>
-              <TableCell>{{ ticket.location }}</TableCell><TableCell>{{ ticket.age }}</TableCell>
-              <TableCell><Badge :variant="ticket.priority === 'High' ? 'destructive' : 'outline'">{{ text(ticket.priority === 'High' ? 'Tinggi' : ticket.priority === 'Medium' ? 'Sedang' : 'Rendah', ticket.priority) }}</Badge></TableCell>
-              <TableCell><Button variant="ghost" size="sm">{{ text('Buka', 'Open') }}</Button></TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
-
-    <Card>
-      <CardHeader><CardTitle class="flex items-center gap-2"><WifiOff class="size-4" /> {{ text('Kesehatan layanan', 'Service health') }}</CardTitle><CardDescription>{{ text('Status terkini layanan operasional yang terhubung.', 'Current status of connected operational services.') }}</CardDescription></CardHeader>
-      <CardContent class="grid gap-3 sm:grid-cols-3">
-        <div v-for="service in [{ name: 'OpenWA', state: 'Operational' }, { name: 'RADIUS', state: 'Operational' }, { name: 'Gate scanner API', state: 'Degraded' }]" :key="service.name" class="flex items-center justify-between rounded-lg border p-3">
-          <span class="text-sm font-medium">{{ service.name }}</span><Badge :variant="service.state === 'Operational' ? 'secondary' : 'outline'">{{ text(service.state === 'Operational' ? 'Beroperasi' : 'Menurun', service.state) }}</Badge>
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="rounded-xl border p-4">
+            <p class="text-sm text-muted-foreground">{{ text('Total kode', 'Total codes') }}</p>
+            <p class="mt-2 text-3xl font-semibold">{{ isLoading ? '—' : voucherStats.total }}</p>
+          </div>
+          <div class="rounded-xl border p-4">
+            <p class="text-sm text-muted-foreground">{{ text('Tersedia', 'Available') }}</p>
+            <p class="mt-2 text-3xl font-semibold">{{ isLoading ? '—' : voucherStats.available }}</p>
+          </div>
+          <div class="rounded-xl border p-4">
+            <p class="text-sm text-muted-foreground">{{ text('Terklaim / digunakan', 'Claimed / used') }}</p>
+            <p class="mt-2 text-3xl font-semibold">{{ isLoading ? '—' : voucherStats.claimed }}</p>
+          </div>
+          <div class="rounded-xl border p-4">
+            <p class="text-sm text-muted-foreground">{{ text('Status belum ditentukan', 'Unclassified status') }}</p>
+            <p class="mt-2 text-3xl font-semibold">{{ isLoading ? '—' : voucherStats.unclassified }}</p>
+          </div>
         </div>
+        <p class="mt-4 text-xs text-muted-foreground">
+          {{ text(`Terakhir diperbarui: ${lastCheckedLabel}`, `Last refreshed: ${lastCheckedLabel}`) }}
+        </p>
       </CardContent>
     </Card>
   </div>

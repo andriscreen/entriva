@@ -92,6 +92,11 @@ type ScanRpcResult = {
   source_plant: string | null
   target_plant: string | null
 }
+type GuestScanRpcResult = {
+  outcome: string
+  guest_name: string | null
+  guest_status: string | null
+}
 
 const supabase = useSupabaseClient()
 const route = useRoute()
@@ -370,10 +375,42 @@ function getRpcResult(value: unknown): ScanRpcResult | null {
   }
 }
 
+function getGuestScanResult(value: unknown): GuestScanRpcResult | null {
+  const row = Array.isArray(value) ? value[0] : value
+  if (
+    !isRecord(row)
+    || typeof row.outcome !== 'string'
+    || !(typeof row.guest_name === 'string' || row.guest_name === null)
+    || !(typeof row.guest_status === 'string' || row.guest_status === null)
+  ) {
+    return null
+  }
+
+  return {
+    outcome: row.outcome,
+    guest_name: row.guest_name,
+    guest_status: row.guest_status,
+  }
+}
+
+function getScannedTicketCode(value: string) {
+  try {
+    const url = new URL(value)
+    const invitationPath = '/public/invitation/'
+    if (url.origin === window.location.origin && url.pathname.startsWith(invitationPath)) {
+      return decodeURIComponent(url.pathname.slice(invitationPath.length))
+    }
+  } catch {
+    return value
+  }
+
+  return value
+}
+
 async function processScan() {
   if (isProcessingScan.value) return
 
-  const queueNumber = scanValue.value.trim()
+  const queueNumber = getScannedTicketCode(scanValue.value.trim())
   if (!queueNumber) {
     await focusScanInput()
     return
@@ -396,6 +433,63 @@ async function processScan() {
   try {
     if (!activeConfig.value || !activeGate.value) {
       throw new Error(text('Pos gate belum dikonfigurasi atau sudah tidak aktif.', 'The gate post is not configured or is no longer active.'))
+    }
+
+    const { data: invitationData, error: invitationError } = await supabase
+      .from('guest_invitations')
+      .select('qr_code')
+      .eq('qr_code', queueNumber)
+      .maybeSingle()
+
+    if (invitationError) throw invitationError
+
+    if (invitationData) {
+      const { data: guestRpcData, error: guestRpcError } = await supabase.rpc(
+        'kiosk_process_guest_invitation_scan',
+        { p_qr_code: queueNumber },
+      )
+      if (guestRpcError) throw guestRpcError
+
+      const guestResult = getGuestScanResult(guestRpcData)
+      if (!guestResult) {
+        throw new Error(text('Respons pemrosesan tiket tamu dari server tidak valid.', 'The server returned an invalid guest ticket response.'))
+      }
+
+      scannedPlate = text('TAMU', 'GUEST')
+      if (guestResult.outcome === 'checked_in' && guestResult.guest_name) {
+        showFeedback(
+          'success',
+          text('Check-In Tamu Berhasil', 'Guest check-in successful'),
+          text(`${guestResult.guest_name} telah terdaftar tiba di ${activeConfig.value.plant_location}.`, `${guestResult.guest_name} is checked in at ${activeConfig.value.plant_location}.`),
+        )
+        recordOutcome('CHECK-IN')
+        return
+      }
+
+      if (guestResult.outcome === 'checked_out' && guestResult.guest_name) {
+        showFeedback(
+          'success',
+          text('Check-Out Tamu Berhasil', 'Guest check-out successful'),
+          text(`${guestResult.guest_name} telah tercatat keluar dari ${activeConfig.value.plant_location}.`, `${guestResult.guest_name} has been checked out from ${activeConfig.value.plant_location}.`),
+        )
+        recordOutcome('CHECK-OUT')
+        return
+      }
+
+      const guestMessage = guestResult.outcome === 'not_today'
+        ? text('Tiket hanya berlaku pada tanggal kunjungan yang tertera.', 'This ticket is valid only on its scheduled visit date.')
+        : guestResult.outcome === 'already_checked_out'
+          ? text('Tamu ini sudah tercatat check-out.', 'This guest has already been checked out.')
+          : guestResult.outcome === 'already_checked_in'
+            ? text('Tiket ini sudah digunakan untuk check-in.', 'This ticket has already been used to check in.')
+            : text('Undangan dibatalkan atau tidak dapat digunakan.', 'This invitation is cancelled or cannot be used.')
+      showFeedback(
+        'error',
+        text('Akses tamu ditolak', 'Guest access denied'),
+        guestResult.guest_name ? `${guestResult.guest_name}: ${guestMessage}` : guestMessage,
+      )
+      recordOutcome('DITOLAK')
+      return
     }
 
     const { data, error } = await supabase
@@ -758,7 +852,7 @@ onMounted(() => {
                 </div>
               </div>
               <CardDescription class="max-w-2xl leading-6 text-zinc-600">
-                {{ text('Arahkan scanner ke barcode tiket logistik. Handheld scanner akan otomatis mengirim nomor antrean saat menekan Enter.', 'Point the scanner at the logistics ticket barcode. The handheld scanner submits the queue number when you press Enter.') }}
+                {{ text('Pindai tiket QR logistik atau undangan tamu. Handheld scanner akan mengirim kode saat menekan Enter.', 'Scan a logistics or guest invitation QR ticket. The handheld scanner submits its code when you press Enter.') }}
               </CardDescription>
             </CardHeader>
             <CardContent class="px-5 pb-6 sm:px-7 sm:pb-7">
@@ -807,7 +901,7 @@ onMounted(() => {
               </div>
               <CardTitle class="text-lg text-zinc-950">{{ text('Alur validasi tiket', 'Ticket validation flow') }}</CardTitle>
               <CardDescription class="text-zinc-600">
-                {{ text('Status antrean menentukan akses kendaraan.', 'Queue status determines vehicle access.') }}
+                {{ text('Validasi tiket kendaraan dan kedatangan tamu.', 'Validate vehicle tickets and guest arrivals.') }}
               </CardDescription>
             </CardHeader>
             <CardContent class="space-y-2 px-5 pb-6 sm:px-6">

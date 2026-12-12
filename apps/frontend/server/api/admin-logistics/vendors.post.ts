@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, readBody } from 'h3'
 import { getAdminSupabaseClient, requireAdminLogistics } from '../../utils/admin-logistics'
+import { assertAuditLogReady, recordAuditLog } from '../../utils/audit'
 
 type CreateVendorBody = {
   name?: unknown
@@ -9,7 +10,7 @@ type CreateVendorBody = {
 }
 
 export default defineEventHandler(async (event) => {
-  await requireAdminLogistics(event)
+  const { user: actor } = await requireAdminLogistics(event)
   const body = await readBody<CreateVendorBody>(event)
 
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
@@ -25,6 +26,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const supabase = getAdminSupabaseClient(event)
+  await assertAuditLogReady(event)
   const { data: vendor, error } = await supabase
     .from('vendors')
     .insert({
@@ -43,6 +45,11 @@ export default defineEventHandler(async (event) => {
     }
     throw createError({ statusCode: 500, statusMessage: 'Vendor gagal disimpan.' })
   }
+
+  await recordAuditLog(event, actor.id, 'admin_logistics', 'create', 'vendors', vendor.id, null, {
+    name: vendor.name,
+    company_code: vendor.company_code,
+  })
 
   return { vendor }
 })

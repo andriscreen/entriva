@@ -28,8 +28,6 @@ const { text } = useAppLanguage()
 const accountAvatarPath = useState('account-avatar-path', () => '')
 
 const avatarOptions = Array.from({ length: 18 }, (_, index) => `/avatar/avatar${index + 1}.jpg`)
-const plantOptions = ['Jatake 1', 'Jatake 2', 'Jatake 3', 'Jatake 6']
-
 const profile = reactive({
   fullName: '',
   phoneNumber: '',
@@ -294,14 +292,14 @@ async function returnToDashboard() {
                 <Label for="plant-location">{{ text('Lokasi plant', 'Plant location') }}</Label>
                 <div class="relative">
                   <MapPin class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <select
+                  <Input
                     id="plant-location"
-                    v-model="profile.plantLocation"
-                    class="h-10 w-full appearance-none rounded-md border border-input bg-background px-3 pl-9 pr-8 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                  >
-                    <option v-for="plant in plantOptions" :key="plant" :value="plant">{{ plant }}</option>
-                  </select>
+                    :model-value="profile.plantLocation"
+                    class="pl-9"
+                    disabled
+                  />
                 </div>
+                <p class="text-xs text-muted-foreground">{{ text('Perubahan plant hanya dapat dilakukan oleh Super Admin.', 'Plant assignments can only be changed by a Super Admin.') }}</p>
               </div>
               <div class="space-y-2">
                 <Label for="role">{{ text('Peran', 'Role') }}</Label>

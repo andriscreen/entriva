@@ -60,7 +60,7 @@ export function getAdminSupabaseClient(event: H3Event) {
 }
 
 export async function requireLogisticsOperator(event: H3Event) {
-  const { plantLocation } = await requireAdminLogistics(event)
+  const { user: actor, plantLocation } = await requireAdminLogistics(event)
   const operatorId = getRouterParam(event, 'id')
 
   if (!operatorId) {
@@ -85,5 +85,5 @@ export async function requireLogisticsOperator(event: H3Event) {
     throw createError({ statusCode: 404, statusMessage: 'Operator tidak ditemukan di plant ini.' })
   }
 
-  return { operator, supabase }
+  return { actor, operator, supabase }
 }
